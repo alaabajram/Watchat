@@ -337,7 +337,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
         ) : null}
         <HomeScreenTip locale={locale} />
       </main>
-      <BottomNav locale={locale} current="home" />
+      <BottomNav locale={locale} current="home" dots={{ today: !today.card.drawn }} />
     </div>
   );
 }

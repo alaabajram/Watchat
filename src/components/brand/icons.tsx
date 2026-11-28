@@ -140,3 +140,21 @@ export const CompassIcon = ({ size = 22, color = "currentColor", fill = "none" }
     <path d="M15.5 8.5l-2 5-5 2 2-5z" />
   </svg>
 );
+export const BoltIcon = ({ size = 22, color = "currentColor", fill = "none" }: P) => (
+  <svg {...base(size)} fill={fill} stroke={color} strokeWidth={1.8} strokeLinejoin="round">
+    <path d="M13 2.5L5 13.5h6l-1 8 8-11h-6z" />
+  </svg>
+);
+export const ShieldCheckIcon = ({ size = 22, color = "currentColor" }: P) => (
+  <svg {...base(size)} fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+    <path d="M12 3l7 3v5.5c0 4.3-2.9 8-7 9.5-4.1-1.5-7-5.2-7-9.5V6z" />
+    <path d="M9 12l2.2 2.2L15.5 10" />
+  </svg>
+);
+export const ProfileCardIcon = ({ size = 22, color = "currentColor" }: P) => (
+  <svg {...base(size)} fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+    <rect x="4" y="3.5" width="16" height="17" rx="3" />
+    <circle cx="12" cy="10" r="3" />
+    <path d="M7.5 17.5c.8-2 2.5-3 4.5-3s3.7 1 4.5 3" />
+  </svg>
+);

@@ -208,7 +208,6 @@
 
 /* Bottom bar tweaks on the home look. */
 .hm .wc-nav { background: rgba(7, 7, 12, 0.96); }
-.hm .wc-nav a[aria-current="page"] { color: var(--hm-red); }
 
 .pl-avatar { overflow: hidden; }
 .pl-avatar img { width: 100%; height: 100%; object-fit: cover; }
@@ -325,3 +324,44 @@ button.hr-chip[aria-pressed="true"] { border-color: var(--hm-green); color: var(
 .hs-fact small { display: block; color: var(--hm-green, #3dffa0); font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
 .hs-q { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
 .hs-q > small { color: var(--wc-muted); }
+
+/* ---------------- Bottom bar: neon lobby tiles ---------------- */
+.wc .wc-nav.nb { background: #0d0b12; border-top: 1px solid rgba(255, 255, 255, 0.07); padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); }
+.wc-nav.nb ul { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; align-items: end; max-width: 560px; }
+.nb-tile {
+  position: relative; height: 66px; border-radius: 12px; background: #1b1822; border: 1.5px solid #2c2734;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 3px 0 #08070c;
+  display: flex !important; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+  color: #c9c3d3 !important; min-width: 0 !important;
+}
+.nb-tile span { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.wc[lang="en"] .nb-tile span, .wc[lang="en"] .nb-today-label { text-transform: uppercase; }
+.nb-tile:active { transform: translateY(2px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 1px 0 #08070c; }
+.nb-tile[aria-current="page"] {
+  --g: #3dffa0;
+  color: var(--g) !important; background: rgba(61, 255, 160, 0.06); border: 2px solid rgba(61, 255, 160, 0.55);
+  box-shadow: 0 3px 0 #0f5a3a, 0 0 18px rgba(61, 255, 160, 0.15); font-weight: 700;
+}
+.nb-tile[aria-current="page"]::before { content: ""; position: absolute; top: -3px; left: 30%; right: 30%; height: 4px; border-radius: 4px; background: var(--g); box-shadow: 0 0 10px var(--g); }
+.nb-tile[aria-current="page"]::after {
+  content: ""; position: absolute; inset: 6px; pointer-events: none;
+  background:
+    linear-gradient(var(--g), var(--g)) top left / 8px 1.5px no-repeat,
+    linear-gradient(var(--g), var(--g)) top left / 1.5px 8px no-repeat,
+    linear-gradient(var(--g), var(--g)) top right / 8px 1.5px no-repeat,
+    linear-gradient(var(--g), var(--g)) top right / 1.5px 8px no-repeat;
+  opacity: 0.7;
+}
+.nb-today { display: flex !important; flex-direction: column; align-items: center; gap: 10px; min-width: 0 !important; }
+.nb-key {
+  position: relative; width: 100%; max-width: 92px; height: 74px; margin-top: -26px; border-radius: 14px;
+  background: linear-gradient(180deg, #ff705c, #ff4b3e); border: 2px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 5px 0 #b8322a, 0 12px 26px rgba(255, 75, 62, 0.35); display: grid; place-items: center;
+}
+.nb-today:active .nb-key { transform: translateY(3px); box-shadow: 0 2px 0 #b8322a, 0 8px 18px rgba(255, 75, 62, 0.3); }
+.nb-today[aria-current="page"] .nb-key { box-shadow: 0 5px 0 #b8322a, 0 0 0 3px rgba(255, 112, 92, 0.25), 0 12px 30px rgba(255, 75, 62, 0.55); }
+.nb-today-label { padding: 3px 10px; border-radius: 6px; background: #3a1b1e; color: #ff7a6b; font-size: 11px; font-weight: 800; letter-spacing: 0.1em; line-height: 1.2; }
+.nb-dot { position: absolute; top: 8px; inset-inline-end: 10px; width: 12px; height: 12px; border-radius: 50%; background: #ff4b3e; border: 2px solid #1b1822; box-shadow: 0 0 8px rgba(255, 75, 62, 0.7); }
+.nb-key .nb-dot { top: -4px; inset-inline-end: -4px; background: #3dffa0; border-color: #0d0b12; box-shadow: 0 0 8px rgba(61, 255, 160, 0.7); }
+.hm .wc-nav.nb a[aria-current="page"] { color: #3dffa0; }
+@media (max-width: 360px) { .nb-tile span { font-size: 9.5px; letter-spacing: 0.04em; } .wc-nav.nb ul { gap: 5px; } }
