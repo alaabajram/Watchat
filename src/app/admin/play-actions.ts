@@ -352,13 +352,13 @@ export async function draftHoroscopesAction(fd: FormData) {
 // Pictures and the Home page
 // ---------------------------------------------------------------------------
 
-const PIC_EXT = ["png", "jpg", "jpeg", "webp", "mp3", "m4a", "wav"];
+const PIC_EXT = ["png", "jpg", "jpeg", "webp", "gif", "mp4", "webm", "mp3", "m4a", "wav"];
 
 /** Where the browser sends a Playground picture or voice note (rooms, AI People, Home page). */
 export async function createPlayUpload(ext: string): Promise<UploadTarget> {
   const admin = await requireAdmin("play");
   const e = ext.toLowerCase();
-  if (!PIC_EXT.includes(e)) throw new Error("Use a JPG, PNG or WebP picture, or an MP3 / M4A / WAV voice note.");
+  if (!PIC_EXT.includes(e)) throw new Error("Use a JPG, PNG, WebP or GIF picture, an MP4 / WebM clip, or an MP3 / M4A / WAV voice note.");
   return uploadTarget(`play/${admin.tenantId}/${Date.now()}-${randomToken(6)}.${e}`);
 }
 

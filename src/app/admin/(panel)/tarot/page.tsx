@@ -129,6 +129,40 @@ export default async function AdminTarot({ searchParams }: { searchParams: Promi
             </select>
           </label>
         </div>
+        <div className="row" style={{ gap: 12, flexWrap: "wrap" }}>
+          <label>
+            Reader title (Arabic)
+            <input name="readerTitleAr" defaultValue={s.readerTitleAr} maxLength={40} dir="rtl" />
+          </label>
+          <label>
+            Reader title (English)
+            <input name="readerTitleEn" defaultValue={s.readerTitleEn} maxLength={40} />
+          </label>
+        </div>
+
+        <h3 style={{ margin: "8px 0 0" }}>Today page hero</h3>
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>The big reading-room card at the top of Today. Upload an animated GIF / WebP, or a short MP4 / WebM loop (plays muted, on repeat). Under 15 MB; an MP4 is usually 5–10× smaller than the same GIF.</p>
+        <ImageField name="heroPath" label="Hero animation" hint="Wide, about 16:10." path={s.heroPath} url={cfg.hero} ratio="16 / 10" kind="motion" />
+        {(
+          [
+            ["heroKicker", "Small label", 50],
+            ["heroTitle", "Title", 60],
+            ["heroText", "Text", 240],
+            ["heroCta", "Button", 30],
+          ] as const
+        ).map(([k, label, n]) => (
+          <div key={k} className="row" style={{ gap: 12, flexWrap: "wrap" }}>
+            <label style={{ flex: 1, minWidth: 220 }}>
+              {label} (Arabic)
+              <input name={`${k}Ar`} defaultValue={s[`${k}Ar`]} maxLength={n} dir="rtl" />
+            </label>
+            <label style={{ flex: 1, minWidth: 220 }}>
+              {label} (English)
+              <input name={`${k}En`} defaultValue={s[`${k}En`]} maxLength={n} />
+            </label>
+          </div>
+        ))}
+
         <label>
           <input type="checkbox" name="enabled" defaultChecked={s.enabled} /> Reading room open
         </label>

@@ -30,6 +30,17 @@ export async function saveTarotSettingsAction(fd: FormData) {
     clarifiers: int(fd, "clarifiers", 2),
     model: str(fd, "model", 40),
     enabled: bool(fd, "enabled"),
+    readerTitleAr: str(fd, "readerTitleAr", 40),
+    readerTitleEn: str(fd, "readerTitleEn", 40),
+    heroPath: str(fd, "heroPath", 300),
+    heroKickerAr: str(fd, "heroKickerAr", 50),
+    heroKickerEn: str(fd, "heroKickerEn", 50),
+    heroTitleAr: str(fd, "heroTitleAr", 60),
+    heroTitleEn: str(fd, "heroTitleEn", 60),
+    heroTextAr: str(fd, "heroTextAr", 240),
+    heroTextEn: str(fd, "heroTextEn", 240),
+    heroCtaAr: str(fd, "heroCtaAr", 30),
+    heroCtaEn: str(fd, "heroCtaEn", 30),
   });
   const { error } = await db()
     .from("tarot_settings")
@@ -37,6 +48,7 @@ export async function saveTarotSettingsAction(fd: FormData) {
   if (error) done(BASE, `Couldn't save: ${error.message}`, "err");
   await audit(admin, "tarot.settings_saved", "tarot", null, {});
   revalidatePath("/tarot");
+  revalidatePath("/today");
   done(BASE, "Saved.");
 }
 
