@@ -378,3 +378,29 @@
 .tr-clar.tr-fresh::before { position: absolute; top: -10px; inset-inline-start: 14px; }
 .tr-clar { position: relative; }
 @media (prefers-reduced-motion: reduce) { .tr-fresh, .tr-spot.tr-fresh .tr-card { animation: none; } }
+
+/* Shuffle / Cut icons (DeckIcons.tsx) */
+.tr-ico { flex: none; overflow: visible; filter: drop-shadow(0 0 4px rgba(245, 194, 66, 0.35)); }
+.tr-ico g { transform-box: fill-box; transform-origin: center; }
+.tr-ico-cardA { transform: rotate(-8deg); }
+.tr-ico-cardB { transform: rotate(8deg); }
+.tr-ico-arc { opacity: 0.55; }
+.tr-ico-spark { transform-box: fill-box; transform-origin: center; opacity: 0.9; }
+.tr-act:not(:disabled):hover .tr-ico-shuffle .tr-ico-cardA, .tr-act:not(:disabled):focus-visible .tr-ico-shuffle .tr-ico-cardA, .tr-ico-shuffle.tr-ico-on .tr-ico-cardA { animation: trRiffleA 0.9s ease-in-out; }
+.tr-act:not(:disabled):hover .tr-ico-shuffle .tr-ico-cardB, .tr-act:not(:disabled):focus-visible .tr-ico-shuffle .tr-ico-cardB, .tr-ico-shuffle.tr-ico-on .tr-ico-cardB { animation: trRiffleB 0.9s ease-in-out; }
+.tr-act:not(:disabled):hover .tr-ico-arc, .tr-ico-on .tr-ico-arc { animation: trArc 0.9s linear; }
+.tr-act:not(:disabled):hover .tr-ico-spark, .tr-ico-on .tr-ico-spark { animation: trTwinkle 0.9s ease-in-out; }
+@keyframes trRiffleA { 0% { transform: rotate(-8deg); } 45% { transform: translateX(15px) translateY(-3px) rotate(10deg); } 100% { transform: rotate(-8deg); } }
+@keyframes trRiffleB { 0% { transform: rotate(8deg); } 45% { transform: translateX(-15px) translateY(3px) rotate(-10deg); } 100% { transform: rotate(8deg); } }
+@keyframes trArc { to { stroke-dashoffset: -14; opacity: 1; } }
+@keyframes trTwinkle { 0%, 100% { transform: scale(1) rotate(0); } 50% { transform: scale(1.8) rotate(90deg); } }
+.tr-ico-blade { transform: translateX(-2px); }
+.tr-act:not(:disabled):hover .tr-ico-cut .tr-ico-blade, .tr-act:not(:disabled):focus-visible .tr-ico-cut .tr-ico-blade { animation: trSlice 0.8s ease-in-out; }
+.tr-act:not(:disabled):hover .tr-ico-cut .tr-ico-top, .tr-act:not(:disabled):focus-visible .tr-ico-cut .tr-ico-top { animation: trLift 0.8s ease-in-out; }
+.tr-ico-cut.tr-ico-on .tr-ico-top { transform: translate(5px, -3px) rotate(6deg); transition: transform 0.35s ease; }
+.tr-ico-cut.tr-ico-on .tr-ico-blade { animation: trGlint 1.6s ease-in-out infinite; }
+@keyframes trSlice { 0% { transform: translateX(-14px); opacity: 0; } 30% { opacity: 1; } 100% { transform: translateX(4px); opacity: 1; } }
+@keyframes trLift { 0%, 30% { transform: none; } 65% { transform: translate(5px, -4px) rotate(7deg); } 100% { transform: none; } }
+@keyframes trGlint { 0%, 100% { opacity: 0.75; } 50% { opacity: 1; filter: drop-shadow(0 0 3px #f5c242); } }
+.tr-act-on { border-color: #f5c242; box-shadow: 0 0 16px rgba(245, 194, 66, 0.35); }
+@media (prefers-reduced-motion: reduce) { .tr-ico *, .tr-ico { animation: none !important; } }
