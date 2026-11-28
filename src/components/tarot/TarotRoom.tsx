@@ -275,7 +275,7 @@ function FlipCard({ pick, open, back, lang, onClick, label }: { pick: ViewPick |
 // The reading table: cards at their spread positions (the Celtic Cross keeps its traditional shape)
 // ---------------------------------------------------------------------------
 
-function Table({ view, open, back, lang, onCard }: { view: TarotView; open: Set<string>; back: string | null; lang: Lang; onCard: (pos: Position, i: number) => void }) {
+function Table({ view, open, back, lang, onCard, fresh }: { view: TarotView; open: Set<string>; back: string | null; lang: Lang; onCard: (pos: Position, i: number) => void; fresh?: string | null }) {
   const grid = view.positions.some((p) => p.y > 1);
   const cols = Math.max(...view.positions.map((p) => p.x));
   const rows = Math.max(...view.positions.map((p) => p.y));
@@ -285,7 +285,7 @@ function Table({ view, open, back, lang, onCard }: { view: TarotView; open: Set<
         const pick = view.picks.find((x) => x.pos === p.key) ?? null;
         const isNext = !pick && view.positions.findIndex((q) => !view.picks.some((x) => x.pos === q.key)) === i;
         return (
-          <div key={p.key} className={`tr-spot${p.rotate ? " tr-cross" : ""}`} style={grid ? { gridColumn: p.x, gridRow: p.y } : undefined}>
+          <div key={p.key} id={`tr-spot-${p.key}`} className={`tr-spot${p.rotate ? " tr-cross" : ""}${fresh === `pick:${p.key}` ? " tr-fresh" : ""}`} style={grid ? { gridColumn: p.x, gridRow: p.y } : undefined}>
             {pick ? (
               <>
                 <FlipCard pick={pick} open={open.has(p.key)} back={back} lang={lang} onClick={() => onCard(p, i)} label={`${i + 1}. ${lang === "ar" ? p.ar : p.en}`} />
@@ -395,6 +395,15 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
   const [titleSaved, setTitleSaved] = useState(false);
   const [muted, setMutedState] = useState(false);
   const [meditating, setMeditating] = useState(false);
+  // What just changed (a placed card, a new clarification card, a new reply): scrolled into view and highlighted.
+  const [fresh, setFresh] = useState<string | null>(null);
+  const [clarShown, setClarShown] = useState<number>(initial?.clarifiers.length ?? 0);
+  const mark = (key: string, target: string, block: ScrollLogicalPosition = "center") => {
+    setFresh(key);
+    // Wait for the new element to render, then bring it into view.
+    setTimeout(() => document.getElementById(target)?.scrollIntoView({ behavior: "smooth", block }), 80);
+    setTimeout(() => setFresh((f) => (f === key ? null : f)), 2600);
+  };
   useEffect(() => () => void ambient(false), []);
   const reading = useRef<HTMLDivElement>(null);
   const reqRead = useRef<string | null>(null);
@@ -449,6 +458,7 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
     setBusy(false);
     if (v) {
       setOpen(new Set(v.reading ? v.positions.map((p) => p.key) : []));
+      setClarShown(v.clarifiers.length);
       setQuestion(v.question);
       setStage(v.complete && v.revealed ? "reading" : "table");
       cue("place");
@@ -480,6 +490,7 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
     setBalance(r.data.balance);
     setView(r.data.view);
     setStage("reading");
+    setTimeout(() => window.scrollTo({ top: 0, behavior: "smooth" }), 60);
     const v = r.data.view;
     cue("flip");
     v.positions.forEach((p, i) =>
@@ -517,14 +528,25 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
       if (v) {
         setClarifyMode("");
         setAspect("");
-        cue("flip");
-        setTimeout(() => cue("reveal"), 350);
+        const i = v.clarifiers.length - 1;
+        mark(`clar:${i}`, `tr-x${i}`, "start");
+        // The card lands face down, then turns over once it's on screen.
+        setTimeout(() => {
+          cue("flip");
+          setClarShown(v.clarifiers.length);
+          setTimeout(() => cue("reveal"), 380);
+        }, 700);
       }
       return;
     }
+    const before = new Set(view.picks.map((p) => p.pos));
     const v = await act({ action: "pick", id: view.id, slot });
     setBusy(false);
-    if (v) cue("place");
+    if (v) {
+      cue("place");
+      const placed = v.picks.find((p) => !before.has(p.pos));
+      if (placed) mark(`pick:${placed.pos}`, `tr-spot-${placed.pos}`);
+    }
   };
 
   const allOpen = view ? view.positions.every((p) => open.has(p.key)) : false;
@@ -542,8 +564,13 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
     setAsk("");
     setBusy(true);
     setView({ ...view, chat: [...view.chat, { from: "you", text, at: new Date().toISOString() }] });
-    await act({ action: "ask", id: view.id, text });
+    const v = await act({ action: "ask", id: view.id, text });
     setBusy(false);
+    if (v) {
+      const i = v.chat.length - 1;
+      cue("reveal");
+      mark(`msg:${i}`, `tr-m${i}`);
+    }
   };
   const saveTitle = async () => {
     if (!view) return;
@@ -555,6 +582,8 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
     setMeditating(false);
     setStage("welcome");
     setView(null);
+    setClarShown(0);
+    setFresh(null);
     setQuestion("");
     setOpen(new Set());
     setFocus(null);
@@ -762,7 +791,7 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
               {view.picks.length}/{view.positions.length} {u.lockedN}
             </span>
           </div>
-          <Table view={view} open={open} back={config.back} lang={locale} onCard={onCard} />
+          <Table view={view} open={open} back={config.back} lang={locale} onCard={onCard} fresh={fresh} />
 
           <div className="tr-deckzone">
             <p className="tr-focus">{u.focus}</p>
@@ -823,7 +852,7 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
             </p>
           ) : null}
 
-          <Table view={view} open={open} back={config.back} lang={locale} onCard={onCard} />
+          <Table view={view} open={open} back={config.back} lang={locale} onCard={onCard} fresh={fresh} />
 
           {true ? (
             <div className="tr-reading tr-fade" ref={reading}>
@@ -839,9 +868,9 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
               {allOpen && view.reading ? (
                 <>
                   {view.clarifiers.map((c, i) => (
-                    <article key={i} className="tr-block tr-clar" id={`tr-x${i}`}>
+                    <article key={i} className={`tr-block tr-clar${fresh === `clar:${i}` ? " tr-fresh" : ""}`} id={`tr-x${i}`}>
                       <div className="tr-clar-card">
-                        <FlipCard pick={c.pick} open back={config.back} lang={locale} />
+                        <FlipCard pick={c.pick} open={i < clarShown} back={config.back} lang={locale} />
                       </div>
                       <div>
                         <small className="tr-eyebrow">
@@ -851,7 +880,7 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
                         <h3>
                           {c.pick.card ? L({ ar: c.pick.card.nameAr, en: c.pick.card.nameEn }) : ""} <span className="tr-orient">{c.pick.r ? u.reversed : u.upright}</span>
                         </h3>
-                        {c.reading ? (
+                        {c.reading && i < clarShown ? (
                           <>
                             {c.reading.symbolism ? <p className="tr-sym">{c.reading.symbolism}</p> : null}
                             {paras(c.reading.meaning)}
@@ -867,7 +896,7 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
                   <section className="tr-block tr-chat">
                     <h3 className="tr-h3">☾ {u.ask}</h3>
                     {view.chat.map((m: ChatMsg, i) => (
-                      <div key={i} className={`tr-msg tr-msg-${m.from}`}>
+                      <div key={i} id={`tr-m${i}`} className={`tr-msg tr-msg-${m.from}${fresh === `msg:${i}` ? " tr-fresh" : ""}`}>
                         {paras(m.text)}
                         {m.offer && view.clarifiersLeft > 0 && !clarifyMode ? (
                           <button type="button" className="tr-ghost tr-btn" onClick={() => setClarifyMode("aspect")}>
