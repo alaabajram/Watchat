@@ -33,11 +33,11 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       <div id="alerts">
         <AlertsOptIn locale={locale} compact />
       </div>
-      <Link href="/fortune" className="pl-card pl-person" style={{ ["--pl-accent" as string]: "#ff9f43" }}>
-        <span className="pl-avatar" aria-hidden="true">🃏</span>
+      <Link href="/tarot" className="pl-card pl-person" style={{ ["--pl-accent" as string]: "#c9a45c" }}>
+        <span className="pl-avatar" aria-hidden="true">🔮</span>
         <div>
-          <b>{t.fortuneTitle}</b>
-          <div className="pl-muted">{t.readingCta(today.readingPing)}</div>
+          <b>{locale === "ar" ? "غرفة قراءة التاروت" : "The Tarot reading room"}</b>
+          <div className="pl-muted">{locale === "ar" ? "ورقة اليوم مجانية · قراءات كاملة مع القارئة" : "Today's card is free · full readings with the reader"}</div>
         </div>
       </Link>
     </PlayShell>

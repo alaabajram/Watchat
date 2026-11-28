@@ -1,0 +1,75 @@
+// Tarot reader settings (pure): reader persona, prices, limits and the reversed-card chance. Kept in
+// tarot_settings.settings and cleaned here so a bad value can never break a reading.
+
+export type TarotSettings = {
+  readerNameAr: string;
+  readerNameEn: string;
+  greetingAr: string;
+  greetingEn: string;
+  /** Extra guidance for the reader's voice (house style). */
+  styleNote: string;
+  /** Chance each card lies reversed, 0–100. */
+  reversedPct: number;
+  /** Ping per reading by number of cards. The daily card is free once a day. */
+  price1: number;
+  price3: number;
+  price5: number;
+  price10: number;
+  /** Follow-up questions and clarification cards included in a reading. */
+  followups: number;
+  clarifiers: number;
+  model: string;
+  enabled: boolean;
+};
+
+export const READER_MODELS = ["claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"] as const;
+
+export const DEFAULT_TAROT: TarotSettings = {
+  readerNameAr: "نور",
+  readerNameEn: "Noor",
+  greetingAr: "أهلاً بك في غرفة القراءة. خذ نفساً هادئاً… ما الذي يشغل بالك اليوم؟",
+  greetingEn: "Welcome to the reading room. Take a slow breath… what is on your mind today?",
+  styleNote: "",
+  reversedPct: 50,
+  price1: 10,
+  price3: 20,
+  price5: 30,
+  price10: 45,
+  followups: 8,
+  clarifiers: 2,
+  model: "claude-sonnet-5-5",
+  enabled: true,
+};
+
+const txt = (v: unknown, n: number, d: string) => (typeof v === "string" && v.trim() ? v.trim().slice(0, n) : d);
+const int = (v: unknown, lo: number, hi: number, d: number) => {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) ? Math.min(Math.max(n, lo), hi) : d;
+};
+
+export function cleanTarotSettings(raw: unknown, fallbackPrice3?: number): TarotSettings {
+  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const d = { ...DEFAULT_TAROT, ...(fallbackPrice3 != null ? { price3: fallbackPrice3 } : {}) };
+  return {
+    readerNameAr: txt(o.readerNameAr, 40, d.readerNameAr),
+    readerNameEn: txt(o.readerNameEn, 40, d.readerNameEn),
+    greetingAr: txt(o.greetingAr, 300, d.greetingAr),
+    greetingEn: txt(o.greetingEn, 300, d.greetingEn),
+    styleNote: typeof o.styleNote === "string" ? o.styleNote.trim().slice(0, 400) : "",
+    reversedPct: int(o.reversedPct, 0, 100, d.reversedPct),
+    price1: int(o.price1, 0, 10000, d.price1),
+    price3: int(o.price3, 0, 10000, d.price3),
+    price5: int(o.price5, 0, 10000, d.price5),
+    price10: int(o.price10, 0, 10000, d.price10),
+    followups: int(o.followups, 0, 30, d.followups),
+    clarifiers: int(o.clarifiers, 0, 5, d.clarifiers),
+    model: (READER_MODELS as readonly string[]).includes(o.model as string) ? (o.model as string) : d.model,
+    enabled: o.enabled !== false,
+  };
+}
+
+/** What a reading costs: the daily card is free once per day (`dailyUsed` = already drawn today). */
+export function priceFor(s: TarotSettings, spread: string, size: number, dailyUsed: boolean): number {
+  if (spread === "daily") return dailyUsed ? s.price1 : 0;
+  return size >= 10 ? s.price10 : size >= 5 ? s.price5 : size >= 3 ? s.price3 : s.price1;
+}
