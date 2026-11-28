@@ -40,7 +40,7 @@ export function ChatFab() {
       aria-label={layout.en ? "Chat with Watchat" : "شات مع واتشات"}
       className="wc-agent-float wc-chat-fab"
       dir={layout.en ? "ltr" : "rtl"}
-      style={{ bottom: layout.nav ? "calc(96px + env(safe-area-inset-bottom))" : "calc(20px + env(safe-area-inset-bottom))" }}
+      style={{ bottom: layout.nav ? "calc(110px + env(safe-area-inset-bottom))" : "calc(20px + env(safe-area-inset-bottom))" }}
     >
       <AgentIcon height={38} />
       {layout.en ? "Chat" : "شات"}
