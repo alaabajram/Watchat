@@ -177,8 +177,9 @@ export function nextStep(pkg: Package | null): { kind: "outline" } | { kind: "re
 
 export const langsOf = (l: EpisodeSettings["language"]): Lang[] => (l === "ar" ? ["ar"] : l === "en" ? ["en"] : ["ar", "en"]);
 
-/** Rough cost of a generation in US dollars (estimate; check current pricing). */
-const RATES: Record<string, [number, number]> = { "claude-haiku-5-5": [1, 5], "claude-sonnet-5-5": [3, 15], "claude-opus-5-5": [5, 25] };
+/** Cost of a generation in US dollars from list prices per million tokens (input, output), checked Nov 2026:
+ *  Sonnet 5.5 $2 / $10, Opus 5.5 $4 / $20. Haiku 5.5 not verified. Your Anthropic bill is the source of truth. */
+const RATES: Record<string, [number, number]> = { "claude-haiku-5-5": [1, 5], "claude-sonnet-5-5": [2, 10], "claude-opus-5-5": [4, 20] };
 export function costEstimate(model: string, input: number, output: number): number {
   const [i, o] = RATES[model] ?? RATES["claude-sonnet-5-5"];
   return (input * i + output * o) / 1_000_000;
