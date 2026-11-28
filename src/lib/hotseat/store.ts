@@ -8,6 +8,8 @@ import { addDays, playDay } from "../daily/daily";
 import { trackEvent } from "../events";
 import { playImage, playSettings } from "../play/store";
 import { cleanPath } from "../play/home";
+import type { ShowCard } from "./card";
+export { withShow, type ShowCard } from "./card";
 import { allow } from "../security/rate-limit";
 import type { SessionViewer } from "../session";
 import { db } from "../supabase";
@@ -123,6 +125,9 @@ export type Episode = {
   draft: Package | null;
   published: Package | null;
   status: "draft" | "generating" | "review" | "approved" | "archived";
+  /** Banner picture for the Home / Rooms card while this episode is live. */
+  bannerPath: string | null;
+  banner: string | null;
   version: number;
   issues: Issue[];
   genError: string | null;
@@ -144,6 +149,8 @@ export function toEpisode(r: Record<string, unknown>): Episode {
     draft: r.draft ? cleanPackage(r.draft) : null,
     published: r.published ? cleanPackage(r.published) : null,
     status: r.status as Episode["status"],
+    bannerPath: cleanPath(r.banner_path),
+    banner: playImage(r.banner_path),
     version: (r.version as number) ?? 0,
     issues: (r.issues as Issue[]) ?? [],
     genError: (r.gen_error as string) ?? null,
@@ -534,3 +541,15 @@ export async function runHotSeatCron(tenantId: string, budgetMs = 60_000): Promi
   }
   return { steps };
 }
+
+export async function liveShowCard(tenantId: string, viewerId: string | null): Promise<ShowCard | null> {
+  const ep = await liveEpisode(tenantId);
+  if (!ep?.published) return null;
+  const [{ count }, mine] = await Promise.all([
+    db().from("hs_sessions").select("id", { count: "exact", head: true }).eq("episode_id", ep.id),
+    viewerId ? db().from("hs_sessions").select("status").eq("episode_id", ep.id).eq("viewer_id", viewerId).maybeSingle() : Promise.resolve({ data: null }),
+  ]);
+  const t = ep.published.title;
+  return { image: ep.banner ?? ep.host?.image ?? null, titleAr: t.ar || t.en || "", titleEn: t.en || t.ar || "", players: count ?? 0, answered: (mine.data as { status?: string } | null)?.status === "done" };
+}
+

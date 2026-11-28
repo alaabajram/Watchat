@@ -6,13 +6,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AutoRefresh } from "@/components/admin/AutoRefresh";
 import { Flash } from "@/components/admin/Flash";
+import { ImageField } from "@/components/admin/ImageField";
 import { SubmitButton } from "@/components/admin/SubmitButton";
 import { HotSeatPreview } from "@/components/admin/HotSeatPreview";
 import { requireAdmin } from "@/lib/admin/auth";
 import { costEstimate, langsOf, nextStep } from "@/lib/hotseat/generate";
 import { episode, episodeStats, isWriting } from "@/lib/hotseat/store";
 import { pickLang, REACTION_KEYS } from "@/lib/hotseat/types";
-import { approveAction, generateAction, regenerateAction, saveDraftAction, unpublishAction } from "../../../hotseat-actions";
+import { approveAction, bannerAction, generateAction, regenerateAction, saveDraftAction, unpublishAction } from "../../../hotseat-actions";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -53,6 +54,17 @@ export default async function AdminHotSeatEpisode({ params, searchParams }: { pa
         {ep.aiInputTokens ? ` · AI ${ep.aiInputTokens.toLocaleString()} in / ${ep.aiOutputTokens.toLocaleString()} out tokens ≈ $${costEstimate(ep.aiModel ?? "", ep.aiInputTokens, ep.aiOutputTokens).toFixed(3)}` : ""}
       </p>
       {ep.genError ? <p style={{ color: "#c0392b" }}>Last generation error: {ep.genError}</p> : null}
+
+      <details className="card" open={!ep.bannerPath}>
+        <summary>
+          <b>🖼 Banner</b> <span className="muted">— the picture on the Home and Rooms hot seat card while this episode is live{ep.bannerPath ? "" : " (none yet: the card uses the host's picture)"}</span>
+        </summary>
+        <form action={bannerAction} style={{ display: "grid", gap: 8, maxWidth: 520, marginTop: 8 }}>
+          <input type="hidden" name="id" value={ep.id} />
+          <ImageField name="banner_path" label="Banner" hint="Wide (16:9). The card shows this episode's title on it." path={ep.bannerPath} url={ep.banner} ratio="16 / 9" />
+          <button type="submit">Save banner</button>
+        </form>
+      </details>
       {watch ? <AutoRefresh /> : null}
       {writing ? (
         <p className="card" style={{ background: "#eafaf2" }}>
