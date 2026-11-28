@@ -8,6 +8,7 @@ import { RoomPlay } from "@/components/play/RoomPlay";
 import { trackEvent } from "@/lib/events";
 import { playCopy } from "@/lib/play/copy";
 import { liveRooms, roomView, weeklyScore } from "@/lib/play/store";
+import { liveEpisode } from "@/lib/hotseat/store";
 import { MECHANICS } from "@/lib/rooms/engine";
 import { getSessionViewer } from "@/lib/session";
 import { currentTenantId } from "@/lib/supabase";
@@ -47,6 +48,16 @@ export default async function RoomPage({ params, searchParams }: { params: Promi
         </div>
         {score ? <p className="pl-tag" style={{ marginTop: 10 }}>🏆 {t.weekScore(score.correct, score.rank)}</p> : null}
       </header>
+      {room.mechanic === "hot_seat" && (await liveEpisode(tenantId)) ? (
+        <Link href="/hotseat" className="hm-card rm-quick" style={{ borderColor: "rgba(255,75,62,.6)" }}>
+          <span className="rm-dot" style={{ background: "#ff4b3e", boxShadow: "0 0 12px #ff4b3e" }} aria-hidden="true" />
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <b>{locale === "ar" ? "حلقة الكرسي الساخن اليوم" : "Today's Hot Seat show"}</b>
+            <small>{locale === "ar" ? "سولف مع المقدّمة وخذ حكمك" : "Chat with the host and get your verdict"}</small>
+          </span>
+          <span className="rm-quick-btn" style={{ borderColor: "#ff4b3e", color: "#ff4b3e" }}>{locale === "ar" ? "ادخل" : "Enter"}</span>
+        </Link>
+      ) : null}
       <RoomPlay initial={view} locale={locale} />
       {others.filter((r) => r.slug !== slug).length ? (
         <section className="pl-section">
