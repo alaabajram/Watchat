@@ -1,6 +1,8 @@
 // Tarot reader settings (pure): reader persona, prices, limits and the reversed-card chance. Kept in
 // tarot_settings.settings and cleaned here so a bad value can never break a reading.
 
+import { cleanPath } from "../play/home";
+
 export type TarotSettings = {
   readerNameAr: string;
   readerNameEn: string;
@@ -20,6 +22,19 @@ export type TarotSettings = {
   clarifiers: number;
   model: string;
   enabled: boolean;
+  /** The reader's title under her name (e.g. "Grand Oracle"). */
+  readerTitleAr: string;
+  readerTitleEn: string;
+  /** The reading room's hero on the Today page: an animated GIF / WebP or a short MP4 / WebM loop. */
+  heroPath: string | null;
+  heroKickerAr: string;
+  heroKickerEn: string;
+  heroTitleAr: string;
+  heroTitleEn: string;
+  heroTextAr: string;
+  heroTextEn: string;
+  heroCtaAr: string;
+  heroCtaEn: string;
 };
 
 export const READER_MODELS = ["claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"] as const;
@@ -39,6 +54,17 @@ export const DEFAULT_TAROT: TarotSettings = {
   clarifiers: 2,
   model: "claude-sonnet-5-5",
   enabled: true,
+  readerTitleAr: "العرّافة الكبرى",
+  readerTitleEn: "Grand Oracle",
+  heroPath: null,
+  heroKickerAr: "غرفة القراءة // مفتوحة الآن",
+  heroKickerEn: "Mystic sanctuary // live",
+  heroTitleAr: "غرفة قراءة التاروت",
+  heroTitleEn: "The Tarot reading room",
+  heroTextAr: "اسحب أوراقك بنفسك من مجموعة كاملة من ٧٨ ورقة، واجلس مع القارئة لقراءة خاصة بك. ورقة اليوم مجانية.",
+  heroTextEn: "Draw your own cards from a full 78-card deck and sit with the reader for a reading of your own. Today's card is free.",
+  heroCtaAr: "ادخل غرفة القراءة",
+  heroCtaEn: "Enter the sanctuary",
 };
 
 const txt = (v: unknown, n: number, d: string) => (typeof v === "string" && v.trim() ? v.trim().slice(0, n) : d);
@@ -65,6 +91,17 @@ export function cleanTarotSettings(raw: unknown, fallbackPrice3?: number): Tarot
     clarifiers: int(o.clarifiers, 0, 5, d.clarifiers),
     model: (READER_MODELS as readonly string[]).includes(o.model as string) ? (o.model as string) : d.model,
     enabled: o.enabled !== false,
+    readerTitleAr: txt(o.readerTitleAr, 40, d.readerTitleAr),
+    readerTitleEn: txt(o.readerTitleEn, 40, d.readerTitleEn),
+    heroPath: cleanPath(o.heroPath),
+    heroKickerAr: txt(o.heroKickerAr, 50, d.heroKickerAr),
+    heroKickerEn: txt(o.heroKickerEn, 50, d.heroKickerEn),
+    heroTitleAr: txt(o.heroTitleAr, 60, d.heroTitleAr),
+    heroTitleEn: txt(o.heroTitleEn, 60, d.heroTitleEn),
+    heroTextAr: txt(o.heroTextAr, 240, d.heroTextAr),
+    heroTextEn: txt(o.heroTextEn, 240, d.heroTextEn),
+    heroCtaAr: txt(o.heroCtaAr, 30, d.heroCtaAr),
+    heroCtaEn: txt(o.heroCtaEn, 30, d.heroCtaEn),
   };
 }
 
