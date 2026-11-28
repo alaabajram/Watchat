@@ -35,6 +35,11 @@ export type TarotSettings = {
   heroTextEn: string;
   heroCtaAr: string;
   heroCtaEn: string;
+  /** Shown on the reader's card ("Deck: …"). */
+  deckNameAr: string;
+  deckNameEn: string;
+  /** Optional picture per spread for the reading room's spread cards (stored paths); emoji tiles otherwise. */
+  spreadArt: Partial<Record<string, string>>;
 };
 
 export const READER_MODELS = ["claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"] as const;
@@ -65,7 +70,12 @@ export const DEFAULT_TAROT: TarotSettings = {
   heroTextEn: "Draw your own cards from a full 78-card deck and sit with the reader for a reading of your own. Today's card is free.",
   heroCtaAr: "ادخل غرفة القراءة",
   heroCtaEn: "Enter the sanctuary",
+  deckNameAr: "الأركانا السماوية",
+  deckNameEn: "Celestial Arcana",
+  spreadArt: {},
 };
+
+export const SPREAD_KEYS = ["daily", "three", "love", "career", "decision", "celtic", "custom"] as const;
 
 const txt = (v: unknown, n: number, d: string) => (typeof v === "string" && v.trim() ? v.trim().slice(0, n) : d);
 const int = (v: unknown, lo: number, hi: number, d: number) => {
@@ -102,6 +112,11 @@ export function cleanTarotSettings(raw: unknown, fallbackPrice3?: number): Tarot
     heroTextEn: txt(o.heroTextEn, 240, d.heroTextEn),
     heroCtaAr: txt(o.heroCtaAr, 30, d.heroCtaAr),
     heroCtaEn: txt(o.heroCtaEn, 30, d.heroCtaEn),
+    deckNameAr: txt(o.deckNameAr, 40, d.deckNameAr),
+    deckNameEn: txt(o.deckNameEn, 40, d.deckNameEn),
+    spreadArt: Object.fromEntries(
+      SPREAD_KEYS.map((k) => [k, cleanPath(((o.spreadArt && typeof o.spreadArt === "object" ? o.spreadArt : {}) as Record<string, unknown>)[k])]).filter((x): x is [string, string] => Boolean(x[1])),
+    ),
   };
 }
 

@@ -9,7 +9,7 @@ import { bool, done, int, str } from "@/lib/admin/forms";
 import { cleanPath } from "@/lib/play/home";
 import { db } from "@/lib/supabase";
 import { isCardId, MEANING_FIELDS } from "@/lib/tarot/cards";
-import { cleanTarotSettings } from "@/lib/tarot/settings";
+import { cleanTarotSettings, SPREAD_KEYS } from "@/lib/tarot/settings";
 
 const BASE = "/admin/tarot";
 
@@ -41,6 +41,9 @@ export async function saveTarotSettingsAction(fd: FormData) {
     heroTextEn: str(fd, "heroTextEn", 240),
     heroCtaAr: str(fd, "heroCtaAr", 30),
     heroCtaEn: str(fd, "heroCtaEn", 30),
+    deckNameAr: str(fd, "deckNameAr", 40),
+    deckNameEn: str(fd, "deckNameEn", 40),
+    spreadArt: Object.fromEntries(SPREAD_KEYS.map((k) => [k, str(fd, `art_${k}`, 300)])),
   });
   const { error } = await db()
     .from("tarot_settings")
