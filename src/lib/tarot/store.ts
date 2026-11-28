@@ -62,7 +62,8 @@ const cardWith = (id: string, deck: Map<string, DeckRow>): TarotCard | null => {
 // ---------------------------------------------------------------------------
 
 export type PublicCard = { id: string; nameAr: string; nameEn: string; suit: string; number: number; emoji: string; image: string | null; keywordsUp: string[]; keywordsRev: string[]; symbols: string };
-export type ViewPick = { pos: string; slot: number; r: boolean; card: PublicCard };
+/** A picked card. Before the reading is paid for, only its place is known (`card` null, orientation hidden). */
+export type ViewPick = { pos: string; slot: number; r: boolean; card: PublicCard | null };
 export type ChatMsg = { from: "you" | "reader"; text: string; at: string; offer?: boolean };
 export type Clarifier = { aspect: string; pick: ViewPick; position: Position; reading: CardReading | null };
 
@@ -87,7 +88,10 @@ export type TarotView = {
   clarifiersLeft: number;
   canShuffle: boolean;
   title: string | null;
+  /** Price of this reading (charged at reveal). */
   ping: number;
+  /** Paid (or free): the picked cards' faces are visible. */
+  revealed: boolean;
   createdAt: string;
 };
 
@@ -121,7 +125,8 @@ function toView(r: Row, deck: Map<string, DeckRow>, s: TarotSettings): TarotView
   const chat = (r.chat as ChatMsg[]) ?? [];
   const drawn = drawnOf(r, deck);
   const complete = drawn.length === positions.length;
-  const viewPick = (p: Pick): ViewPick => ({ pos: p.pos, slot: p.slot, r: p.r, card: publicCard(p.c, deck) });
+  const revealed = Boolean(r.paid_at);
+  const viewPick = (p: Pick): ViewPick => (revealed ? { pos: p.pos, slot: p.slot, r: p.r, card: publicCard(p.c, deck) } : { pos: p.pos, slot: p.slot, r: false, card: null });
   return {
     id: r.id as string,
     spread: r.spread as SpreadId,
@@ -135,7 +140,7 @@ function toView(r: Row, deck: Map<string, DeckRow>, s: TarotSettings): TarotView
     picks: picks.map(viewPick),
     complete,
     reading: (r.reading as Interpretation) ?? null,
-    patterns: complete ? patternsOf(drawn.map((d) => ({ card: d.card, r: d.reversed }))) : [],
+    patterns: complete && revealed ? patternsOf(drawn.map((d) => ({ card: d.card, r: d.reversed }))) : [],
     clarifiers: clar.map((c, i) => ({ aspect: c.aspect, pick: viewPick(c.pick), position: CLARIFY_POSITION(i + 1), reading: c.reading })),
     chat,
     followupsLeft: Math.max(0, s.followups - chat.filter((m) => m.from === "you").length),
@@ -143,6 +148,7 @@ function toView(r: Row, deck: Map<string, DeckRow>, s: TarotSettings): TarotView
     canShuffle: picks.length === 0,
     title: (r.title as string) ?? null,
     ping: (r.ping as number) ?? 0,
+    revealed,
     createdAt: r.created_at as string,
   };
 }
@@ -176,7 +182,7 @@ export type HistoryItem = { id: string; spread: SpreadId; title: string; questio
 
 export async function readingHistory(tenantId: string, viewerId: string, limit = 30): Promise<HistoryItem[]> {
   const [{ data }, deck] = await Promise.all([
-    db().from("tarot_sessions").select("id, spread, title, question, created_at, picks, size, reading").eq("viewer_id", viewerId).order("created_at", { ascending: false }).limit(limit),
+    db().from("tarot_sessions").select("id, spread, title, question, created_at, picks, size, reading").eq("viewer_id", viewerId).not("paid_at", "is", null).order("created_at", { ascending: false }).limit(limit),
     tarotDeck(tenantId),
   ]);
   return (data ?? []).map((r) => ({
@@ -252,7 +258,7 @@ export async function startReading(
   o: { spread: string; variant?: string; size?: number; question?: string; clarifier?: string; category?: string },
 ): Promise<StartResult> {
   if (!isSpreadId(o.spread)) return { ok: false, error: "bad_spread" };
-  if (!(await allow(`tarot-start:${viewer.id}`, 20, 3600))) return { ok: false, error: "slow_down" };
+  if (!(await allow(`tarot-start:${viewer.id}`, 60, 3600))) return { ok: false, error: "slow_down" };
   const cfg = await tarotConfig(tenantId);
   if (!cfg.settings.enabled) return { ok: false, error: "off" };
   const day = playDay();
@@ -269,13 +275,9 @@ export async function startReading(
   const positions = positionsFor(spread, { variant: variant ?? undefined, size: o.size });
   const size = positions.length;
   const question = (o.question ?? "").trim().slice(0, 600);
+  // Choosing is free; the price is charged when the viewer reveals (revealReading).
   const cost = priceFor(cfg.settings, spread, size, false);
-  if (cost > 0 && (await getBalance(viewer.id)) < cost) return { ok: false, error: "need_ping", cost };
   const id = crypto.randomUUID();
-  if (cost > 0) {
-    const paid = await spendPing(viewer.id, cost, "tarot", id, `tarot:${id}`);
-    if (paid === "insufficient") return { ok: false, error: "need_ping", cost };
-  }
   const category = (["general", "love", "career", "money", "growth", "decision", "spiritual"] as const).includes(o.category as Category) ? (o.category as Category) : categoryFor(spread, question);
   const { data, error } = await db()
     .from("tarot_sessions")
@@ -293,6 +295,7 @@ export async function startReading(
       lang: viewer.uiLocale,
       deck: newDeck(secureRng, cfg.settings.reversedPct / 100),
       ping: cost,
+      ...(cost === 0 ? { paid_at: new Date().toISOString() } : {}),
     })
     .select("*")
     .single();
@@ -346,6 +349,47 @@ export async function pickSlot(tenantId: string, viewer: SessionViewer, id: stri
   return { error: "busy" };
 }
 
+/** Change the layout (three-card variant or custom size) before any card is picked. */
+export async function setLayout(tenantId: string, viewer: SessionViewer, id: string, o: { variant?: string; size?: number }): Promise<TarotView | ActError> {
+  const r = await sessionRow(id, viewer.id);
+  if (!r) return { error: "not_found" };
+  if (((r.picks as Pick[]) ?? []).length || r.paid_at && (r.ping as number) > 0) return { error: "locked" };
+  const spread = r.spread as SpreadId;
+  const variant = spread === "three" && spreadDef("three")!.variants!.some((v) => v.key === o.variant) ? o.variant! : (r.variant as string | null);
+  const size = spread === "custom" ? positionsFor("custom", { size: o.size }).length : (r.size as number);
+  const cfg = await tarotConfig(tenantId);
+  const cost = priceFor(cfg.settings, spread, size, false);
+  const saved = await saveRow(r, { variant, size, ping: cost, paid_at: cost === 0 ? new Date().toISOString() : null });
+  if (!saved) return { error: "busy" };
+  return toView(saved, await tarotDeck(tenantId), cfg.settings);
+}
+
+export type RevealResult = { ok: true; view: TarotView; balance: number } | { ok: false; error: "need_ping" | "not_found" | "not_ready" | "busy"; cost?: number };
+
+/** All cards chosen: charge the reading (once) and show the faces. The question can still be set here. */
+export async function revealReading(tenantId: string, viewer: SessionViewer, id: string, question: string): Promise<RevealResult> {
+  const r = await sessionRow(id, viewer.id);
+  if (!r) return { ok: false, error: "not_found" };
+  const positions = positionsOf(r);
+  if (((r.picks as Pick[]) ?? []).length !== positions.length) return { ok: false, error: "not_ready" };
+  const cfg = await tarotConfig(tenantId);
+  const deck = await tarotDeck(tenantId);
+  if (r.paid_at) return { ok: true, view: toView(r, deck, cfg.settings), balance: await getBalance(viewer.id) };
+  const q = question.trim().slice(0, 600) || (r.question as string);
+  const cost = (r.ping as number) ?? 0;
+  if (cost > 0) {
+    const paid = await spendPing(viewer.id, cost, "tarot", id, `tarot:${id}`);
+    if (paid === "insufficient") return { ok: false, error: "need_ping", cost };
+  }
+  const saved = await saveRow(r, { paid_at: new Date().toISOString(), question: q, category: categoryFor(r.spread as SpreadId, q) });
+  // The charge is keyed to this reading, so a retry after a lost race never charges twice.
+  const final = saved ?? (await sessionRow(id, viewer.id));
+  if (!final?.paid_at) await db().from("tarot_sessions").update({ paid_at: new Date().toISOString(), question: q }).eq("id", id);
+  await trackEvent({ viewerHmac: viewer.phoneHmac, name: "tarot_reveal", props: { spread: r.spread as string, cost } });
+  const latest = (await sessionRow(id, viewer.id))!;
+  return { ok: true, view: toView(latest, deck, cfg.settings), balance: await getBalance(viewer.id) };
+}
+
 // ---------------------------------------------------------------------------
 // The reading, follow-ups and clarification cards (AI)
 // ---------------------------------------------------------------------------
@@ -365,7 +409,7 @@ export async function interpret(tenantId: string, viewer: SessionViewer, id: str
   if (r.reading) return toView(r, deck, cfg.settings);
   const positions = positionsOf(r);
   const drawn = drawnOf(r, deck);
-  if (drawn.length !== positions.length) return { error: "not_ready" };
+  if (drawn.length !== positions.length || !r.paid_at) return { error: "not_ready" };
   if (!(await allow(`tarot-ai:${viewer.id}`, 40, 3600))) return { error: "slow_down" };
   const lang = (r.lang as Lang) ?? viewer.uiLocale;
   const category = (r.category as Category) ?? "general";
