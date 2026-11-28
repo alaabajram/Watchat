@@ -1,12 +1,12 @@
-// AI Tarot Reader: one POST with an action — intake (understand the question), start (open a reading; the daily card
-// is free once a day, others cost Ping), shuffle / cut (before the first pick), pick (lock a face-down card), read
+// AI Tarot Reader: one POST with an action — intake (understand the question), start (open a reading: free to choose),
+// layout (variant / size before picking), reveal (charge the Ping and show the faces; the daily card is free), shuffle / cut (before the first pick), pick (lock a face-down card), read
 // (the AI reading of the drawn cards), ask (follow-up), clarify (one more card from the remaining deck), rename.
 
 import { NextResponse, type NextRequest } from "next/server";
 import { err, readJson, sameOrigin } from "@/lib/security/request";
 import { getSessionViewer } from "@/lib/session";
 import { currentTenantId } from "@/lib/supabase";
-import { askFollowup, cutReading, drawClarifier, interpret, intake, pickSlot, renameReading, shuffleReading, startReading, type TarotView } from "@/lib/tarot/store";
+import { askFollowup, cutReading, drawClarifier, interpret, intake, pickSlot, renameReading, revealReading, setLayout, shuffleReading, startReading, type TarotView } from "@/lib/tarot/store";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -32,6 +32,13 @@ export async function POST(req: NextRequest) {
     case "start": {
       const r = await startReading(tenantId, viewer, { spread: String(b.spread ?? ""), variant: b.variant, size: Number(b.size), question: b.question, clarifier: b.clarifier, category: b.category });
       if (!r.ok) return err(r.error === "need_ping" ? 402 : r.error === "slow_down" ? 429 : 400, r.error, { cost: r.cost });
+      return NextResponse.json({ view: r.view, balance: r.balance });
+    }
+    case "layout":
+      return reply(await setLayout(tenantId, viewer, id, { variant: b.variant, size: Number(b.size) }));
+    case "reveal": {
+      const r = await revealReading(tenantId, viewer, id, String(b.question ?? ""));
+      if (!r.ok) return err(r.error === "need_ping" ? 402 : r.error === "not_found" ? 404 : 409, r.error, { cost: r.cost });
       return NextResponse.json({ view: r.view, balance: r.balance });
     }
     case "shuffle":

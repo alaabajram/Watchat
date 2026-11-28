@@ -40,7 +40,6 @@ const SPREAD_LOOK: Record<SpreadId, { tagAr: string; tagEn: string; ctaAr: strin
 };
 
 type Lang = "ar" | "en";
-type Intake = { spread: SpreadId; size: number; category: string; clarifyingQuestion: string; reflection: string; sensitive: boolean };
 
 const T = {
   ar: {
@@ -111,6 +110,18 @@ const T = {
     general: "قراءة عامة",
     offer: "اسحب ورقة توضيح",
     exit: "خروج",
+    layoutLabel: "نمط الفرش الفلكي:",
+    askStars: "ما سؤالك للنجوم؟",
+    arena1: "ميدان الورقة الواحدة",
+    arena3: "ميدان التموضع الثلاثي",
+    arena5: "ميدان الأوراق الخمس",
+    arena10: "ميدان الصليب السلتي",
+    lockedN: "أوراق مثبتة",
+    allChosen: "اكتملت أوراقك",
+    revealCta: "ابدأ الكشف وقراءة الطالع",
+    pickMore: (n: number) => (n === 1 ? "اختر ورقة أخيرة" : `اختر ${n} أوراق`),
+    freeWord: "مجاناً",
+    serverLocked: "الأوراق مثبتة على الخادم ولا تتغير",
     subtitle: "MYSTIC SANCTUARY // CH.04",
     energy: "طاقة اليوم",
     energyNone: "اسحب ورقة اليوم",
@@ -195,6 +206,18 @@ const T = {
     general: "A general reading",
     offer: "Draw a clarification card",
     exit: "Exit",
+    layoutLabel: "Celestial layout:",
+    askStars: "What do you ask the stars?",
+    arena1: "The single-card field",
+    arena3: "The three-position field",
+    arena5: "The five-card field",
+    arena10: "The Celtic Cross field",
+    lockedN: "locked",
+    allChosen: "Your cards are chosen",
+    revealCta: "Reveal and read",
+    pickMore: (n: number) => (n === 1 ? "Choose one last card" : `Choose ${n} cards`),
+    freeWord: "Free",
+    serverLocked: "cards are locked on the server and never change",
     subtitle: "MYSTIC SANCTUARY // CH.04",
     energy: "Today's energy",
     energyNone: "draw today's card",
@@ -242,7 +265,7 @@ function FlipCard({ pick, open, back, lang, onClick, label }: { pick: ViewPick |
         <span className="tr-side tr-back">
           <CardBack back={back} />
         </span>
-        <span className="tr-side tr-front">{pick ? <CardFace card={pick.card} lang={lang} /> : null}</span>
+        <span className="tr-side tr-front">{pick?.card ? <CardFace card={pick.card} lang={lang} /> : null}</span>
       </span>
     </button>
   );
@@ -260,14 +283,30 @@ function Table({ view, open, back, lang, onCard }: { view: TarotView; open: Set<
     <div className={`tr-table${grid ? " tr-grid" : ""} tr-n${view.positions.length}`} dir="ltr" style={grid ? { gridTemplateColumns: `repeat(${cols}, var(--tr-w))`, gridTemplateRows: `repeat(${rows}, calc(var(--tr-w) * 1.62))` } : undefined}>
       {view.positions.map((p, i) => {
         const pick = view.picks.find((x) => x.pos === p.key) ?? null;
+        const isNext = !pick && view.positions.findIndex((q) => !view.picks.some((x) => x.pos === q.key)) === i;
         return (
           <div key={p.key} className={`tr-spot${p.rotate ? " tr-cross" : ""}`} style={grid ? { gridColumn: p.x, gridRow: p.y } : undefined}>
-            <FlipCard pick={pick} open={open.has(p.key)} back={back} lang={lang} onClick={pick ? () => onCard(p, i) : undefined} label={`${i + 1}. ${lang === "ar" ? p.ar : p.en}`} />
+            {pick ? (
+              <>
+                <FlipCard pick={pick} open={open.has(p.key)} back={back} lang={lang} onClick={() => onCard(p, i)} label={`${i + 1}. ${lang === "ar" ? p.ar : p.en}`} />
+                {!open.has(p.key) && !grid ? <span className="tr-lockchip">✓ {lang === "ar" ? "مثبتة" : "Locked"}</span> : null}
+              </>
+            ) : (
+              <span className={`tr-slot${isNext ? " tr-slot-next" : ""}`}>
+                <i aria-hidden="true">✧</i>
+                {!grid ? (
+                  <>
+                    <b>{lang === "ar" ? "اسحب ورقة هنا" : "Draw a card here"}</b>
+                    <small>SLOT #{String(i + 1).padStart(2, "0")}</small>
+                  </>
+                ) : null}
+              </span>
+            )}
             {grid ? (
               <i className="tr-badge">{i + 1}</i>
             ) : (
               <small className="tr-pos">
-                <i>{i + 1}</i> {lang === "ar" ? p.ar : p.en}
+                <i>{String(i + 1).padStart(2, "0")}</i> {lang === "ar" ? p.ar : p.en}
               </small>
             )}
           </div>
@@ -311,7 +350,7 @@ function DeckFan({ size, taken, back, onPick, shuffling, disabled }: { size: num
                 key={slot}
                 type="button"
                 className={`tr-dcard${gone ? " tr-gone" : ""}`}
-                style={{ ["--rot" as string]: `${(i - mid) * 0.9}deg`, ["--dx" as string]: `${s.dx}px`, ["--dy" as string]: `${s.dy}px`, ["--sr" as string]: `${s.rot}deg`, ["--dl" as string]: `${s.d}ms` }}
+                style={{ ["--rot" as string]: `${(i - mid) * 1.5}deg`, ["--ty" as string]: `${Math.round(((i - mid) / Math.max(mid, 1)) ** 2 * 22)}px`, ["--dx" as string]: `${s.dx}px`, ["--dy" as string]: `${s.dy}px`, ["--sr" as string]: `${s.rot}deg`, ["--dl" as string]: `${s.d}ms` }}
                 onClick={() => onPick(slot)}
                 disabled={gone || disabled}
                 aria-label={`#${slot + 1}`}
@@ -335,15 +374,13 @@ const paras = (t: string) => t.split(/\n+/).filter(Boolean).map((p, i) => <p key
 export function TarotRoom({ locale, config, initial, balance: startBalance }: { locale: Lang; config: RoomConfig; initial: TarotView | null; balance: number }) {
   const u = T[locale];
   const L = (o: { ar: string; en: string }) => (locale === "ar" ? o.ar : o.en);
-  const [stage, setStage] = useState<"welcome" | "consult" | "deck" | "reading">(initial ? (initial.complete ? "reading" : "deck") : "welcome");
+  const [stage, setStage] = useState<"welcome" | "table" | "reading">(initial ? (initial.complete && initial.revealed ? "reading" : "table") : "welcome");
   const [view, setView] = useState<TarotView | null>(initial);
   const [balance, setBalance] = useState(startBalance);
   const [spread, setSpread] = useState<SpreadId>("three");
   const [variant, setVariant] = useState("ppf");
   const [size, setSize] = useState(3);
   const [question, setQuestion] = useState("");
-  const [intake, setIntake] = useState<Intake | null>(null);
-  const [answer, setAnswer] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [need, setNeed] = useState<number | null>(null);
@@ -364,7 +401,6 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
 
   useEffect(() => setMutedState(isMuted()), []);
 
-  const def = SPREADS.find((s) => s.id === spread)!;
   const sizeOf = (s: SpreadId) => (s === "custom" ? size : s === "daily" ? 1 : s === "three" ? 3 : s === "celtic" ? 10 : 5);
   const priceOf = (s: SpreadId) => (s === "daily" ? (config.dailyDone ? 0 : config.prices.daily) : ((n) => (n >= 10 ? config.prices.p10 : n >= 5 ? config.prices.p5 : n >= 3 ? config.prices.p3 : config.prices.p1))(sizeOf(s)));
 
@@ -386,7 +422,7 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
 
   // As soon as every card is chosen, ask for the reading — it is prepared while the cards are being revealed.
   useEffect(() => {
-    if (view && view.complete && !view.reading && reqRead.current !== view.id) {
+    if (view && view.complete && view.revealed && !view.reading && reqRead.current !== view.id) {
       reqRead.current = view.id;
       void act({ action: "read", id: view.id });
     }
@@ -398,55 +434,66 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
     setMutedState(!muted);
   };
 
-  // --- welcome → consult ---------------------------------------------------
-  const chooseSpread = async (s: SpreadId) => {
+  // --- welcome → the table -----------------------------------------------------
+  // Opening a reading is free: the server shuffles a full deck for it; the Ping is charged when the viewer reveals.
+  const chooseSpread = async (sp: SpreadId) => {
     unlockSound();
     ambient(false);
     setMeditating(false);
-    setSpread(s);
-    setIntake(null);
-    setAnswer("");
+    setSpread(sp);
     setNeed(null);
-    if (s === "daily") {
-      setBusy(true);
-      const v = await act({ action: "start", spread: "daily" });
-      setBusy(false);
-      if (v) {
-        setOpen(new Set(v.reading ? v.positions.map((p) => p.key) : []));
-        setStage(v.complete ? "reading" : "deck");
-      }
-      return;
-    }
-    if (s === "custom") setSize(3);
-    setStage("consult");
-  };
-
-  const listen = async () => {
-    if (!question.trim()) return start();
     setBusy(true);
-    const r = await postJson<{ intake: Intake }>("/api/play/tarot", { action: "intake", question });
-    setBusy(false);
-    if (r.ok) {
-      setIntake(r.data.intake);
-      if (spread === "custom") setSize(r.data.intake.size);
-      if (!r.data.intake.clarifyingQuestion) return start(r.data.intake);
-    } else return start();
-  };
-
-  const start = async (ik: Intake | null = intake) => {
-    setBusy(true);
-    const v = await act({ action: "start", spread, variant: spread === "three" ? variant : undefined, size: sizeOf(spread), question, clarifier: answer, category: ik?.category });
+    const startSize = sp === "custom" ? 3 : undefined;
+    if (sp === "custom") setSize(3);
+    const v = await act({ action: "start", spread: sp, variant: sp === "three" ? variant : undefined, size: startSize });
     setBusy(false);
     if (v) {
-      setOpen(new Set());
-      setStage("deck");
+      setOpen(new Set(v.reading ? v.positions.map((p) => p.key) : []));
+      setQuestion(v.question);
+      setStage(v.complete && v.revealed ? "reading" : "table");
       cue("place");
     }
   };
 
+  const changeLayout = async (o: { variant?: string; size?: number }) => {
+    if (!view || view.picks.length || busy) return;
+    if (o.variant) setVariant(o.variant);
+    if (o.size) setSize(o.size);
+    setBusy(true);
+    await act({ action: "layout", id: view.id, ...o });
+    setBusy(false);
+  };
+
+  // All cards chosen: pay (or free) and reveal them one after another; the reading is asked for meanwhile.
+  const reveal = async () => {
+    if (!view || !view.complete || busy) return;
+    unlockSound();
+    setNeed(null);
+    setBusy(true);
+    const r = await postJson<{ view: TarotView; balance: number }>("/api/play/tarot", { action: "reveal", id: view.id, question });
+    setBusy(false);
+    if (!r.ok) {
+      if (r.error === "need_ping") setNeed(r.cost ?? view.ping);
+      else setError(u.error);
+      return;
+    }
+    setBalance(r.data.balance);
+    setView(r.data.view);
+    setStage("reading");
+    const v = r.data.view;
+    cue("flip");
+    v.positions.forEach((p, i) =>
+      setTimeout(() => {
+        setOpen((st) => new Set([...st, p.key]));
+        if (i === v.positions.length - 1) cue("reveal");
+        else cue("flip");
+      }, 450 + i * 420),
+    );
+  };
+
   // --- deck -----------------------------------------------------------------
   const doShuffle = async () => {
-    if (!view || !view.canShuffle) return;
+    if (!view || !view.canShuffle || busy) return;
     unlockSound();
     cue("shuffle");
     setShuffling((n) => n + 1);
@@ -480,33 +527,10 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
     if (v) cue("place");
   };
 
-  // --- reveal -----------------------------------------------------------------
-  const revealNext = () => {
-    if (!view) return;
-    const next = view.positions.find((p) => !open.has(p.key));
-    if (!next) return;
-    cue("flip");
-    setTimeout(() => cue("reveal"), 380);
-    setOpen((s) => new Set([...s, next.key]));
-    setFocus(view.positions.indexOf(next));
-  };
-  const revealAll = () => {
-    if (!view) return;
-    cue("flip");
-    view.positions.forEach((p, i) => setTimeout(() => setOpen((s) => new Set([...s, p.key])), i * 260));
-    setTimeout(() => cue("reveal"), view.positions.length * 260);
-  };
   const allOpen = view ? view.positions.every((p) => open.has(p.key)) : false;
-  useEffect(() => {
-    if (view?.complete && stage === "deck") setStage("reading");
-  }, [view?.complete, stage]);
 
   const onCard = (pos: Position, i: number) => {
-    if (!open.has(pos.key)) {
-      // Reveal in order: tapping any face-down card reveals the next one.
-      revealNext();
-      return;
-    }
+    if (!open.has(pos.key)) return;
     setFocus(i);
     document.getElementById(`tr-c${i}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
@@ -532,8 +556,6 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
     setStage("welcome");
     setView(null);
     setQuestion("");
-    setIntake(null);
-    setAnswer("");
     setOpen(new Set());
     setFocus(null);
     setTitle("");
@@ -565,17 +587,6 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
           <small>PING</small> <b>{balance}</b> <span aria-hidden="true">🪙</span>
         </Link>
       </span>
-    </div>
-  );
-
-  const Reader = ({ line, sub }: { line: string; sub?: string }) => (
-    <div className="tr-reader">
-      <span className="tr-portrait">{config.readerImage ? <img src={config.readerImage} alt="" /> : <span aria-hidden="true">☾</span>}</span>
-      <div>
-        <b>{config.readerName}</b>
-        <p>{line}</p>
-        {sub ? <small>{sub}</small> : null}
-      </div>
     </div>
   );
 
@@ -686,55 +697,125 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
         </section>
       ) : null}
 
-      {stage === "consult" ? (
-        <section className="tr-consult tr-fade">
-          <Reader line={intake?.reflection || config.greeting} />
-          <div className="tr-panel">
-            <span className="tr-chip">
-              {def.emoji} {L({ ar: def.ar, en: def.en })}
-            </span>
-            {spread === "three" ? (
-              <div className="tr-options">
-                {def.variants!.map((v) => (
-                  <button key={v.key} type="button" className={variant === v.key ? "tr-on" : ""} onClick={() => setVariant(v.key)}>
-                    {L(v)}
-                  </button>
-                ))}
+      {stage === "table" && view ? (
+        <section className="tr-session tr-fade">
+          <div className="tr-host tr-host-compact">
+            <div className="tr-host-top">
+              <span className="tr-host-pic tr-host-round">
+                {config.readerImage ? <img src={config.readerImage} alt="" /> : <span aria-hidden="true">☾</span>}
+              </span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div className="tr-host-name">
+                  <b>
+                    {config.readerName} — {config.readerTitle}
+                  </b>
+                  <i className="tr-live-dot" aria-hidden="true" />
+                  <span className="tr-host-title tr-mono">{SPREAD_LOOK[view.spread].tagEn.toUpperCase()}</span>
+                </div>
+                <p className="tr-host-quote tr-plain">«{config.greeting}»</p>
               </div>
-            ) : null}
-            {spread === "custom" ? (
-              <div className="tr-options">
-                {[1, 3, 5, 10].map((n) => (
-                  <button key={n} type="button" className={size === n ? "tr-on" : ""} onClick={() => setSize(n)}>
-                    {u.cards(n)}
-                    {intake && intake.size === n ? " ✦" : ""}
-                  </button>
-                ))}
+            </div>
+
+            <div className="tr-layout">
+              <div className="tr-layout-head">
+                <span>🔮 {u.layoutLabel}</span>
+                <small className="tr-mono">CARD SPREAD-{view.size}</small>
               </div>
-            ) : null}
-            <label className="tr-label">
-              {u.yourQuestion} {spread === "custom" ? null : <small>{u.optional}</small>}
-              <textarea value={question} onChange={(e) => setQuestion(e.target.value)} maxLength={600} rows={3} placeholder={u.questionHint} disabled={Boolean(intake)} />
-            </label>
-            {intake?.clarifyingQuestion ? (
-              <div className="tr-clarq">
-                <p>☾ {intake.clarifyingQuestion}</p>
-                <textarea value={answer} onChange={(e) => setAnswer(e.target.value)} maxLength={600} rows={2} placeholder={u.clarifyHint} />
+              <div className="tr-pills">
+                <span className="tr-pill tr-pill-on">✦ {L(SPREADS.find((x) => x.id === view.spread)!)}</span>
+                {view.spread === "three"
+                  ? SPREADS.find((x) => x.id === "three")!.variants!.map((v) => (
+                      <button key={v.key} type="button" className={`tr-pill${(view.variant ?? "ppf") === v.key ? " tr-pill-sel" : ""}`} onClick={() => changeLayout({ variant: v.key })} disabled={view.picks.length > 0 || busy}>
+                        {L(v)}
+                      </button>
+                    ))
+                  : view.spread === "custom"
+                    ? [1, 3, 5, 10].map((n) => (
+                        <button key={n} type="button" className={`tr-pill${view.size === n ? " tr-pill-sel" : ""}`} onClick={() => changeLayout({ size: n })} disabled={view.picks.length > 0 || busy}>
+                          {u.cards(n)}
+                        </button>
+                      ))
+                    : view.positions.map((p) => (
+                        <span key={p.key} className="tr-pill">
+                          {L(p)}
+                        </span>
+                      ))}
               </div>
+            </div>
+
+            {view.spread !== "daily" ? (
+              <label className="tr-label tr-ask-star">
+                <span>
+                  {u.askStars} <small>{view.spread === "custom" ? "" : u.optional}</small>
+                </span>
+                <textarea value={question} onChange={(e) => setQuestion(e.target.value.slice(0, 300))} maxLength={300} rows={2} placeholder={u.questionHint} />
+                <small className="tr-mono tr-count-chars">{question.length}/300</small>
+              </label>
             ) : null}
-            {need != null ? (
-              <p className="tr-warn">
-                {u.needPing(need)} <Link href="/wallet">{u.getPing} →</Link>
-              </p>
-            ) : null}
-            <button type="button" className="tr-gold" onClick={() => (intake ? start() : listen())} disabled={busy || (spread === "custom" && !question.trim())}>
-              {busy ? (intake ? "…" : u.listening) : intake || !question.trim() ? u.startFor(priceOf(spread)) : u.next}
-            </button>
           </div>
+
+          <div className="tr-sec">
+            <h2>
+              ⚡ {view.positions.length === 1 ? u.arena1 : view.positions.length === 3 ? u.arena3 : view.positions.length === 5 ? u.arena5 : u.arena10}
+            </h2>
+            <span className="tr-sec-chip tr-mono">
+              {view.picks.length}/{view.positions.length} {u.lockedN}
+            </span>
+          </div>
+          <Table view={view} open={open} back={config.back} lang={locale} onCard={onCard} />
+
+          <div className="tr-deckzone">
+            <p className="tr-focus">{u.focus}</p>
+            <div className="tr-actions">
+              <button type="button" className="tr-act" onClick={doShuffle} disabled={!view.canShuffle || busy}>
+                ⟲ {u.shuffle}
+              </button>
+              <button type="button" className="tr-act" onClick={() => setCutting((c) => !c)} disabled={!view.canShuffle || busy}>
+                ✂ {u.cut}
+              </button>
+            </div>
+            {cutting ? (
+              <div className="tr-cut">
+                <small>{u.cutPick}</small>
+                <div>
+                  {[1, 2].map((pile) => (
+                    <button key={pile} type="button" onClick={() => doCut(pile)} aria-label={`${u.cut} ${pile}`}>
+                      <span className="tr-pile" />
+                      <span className="tr-pile tr-pile2" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            <p className="tr-count">
+              <i className="tr-live-dot tr-dot-gold" aria-hidden="true" /> {left > 0 ? u.pickN(left) : u.allChosen} <small>· {u.locked}</small>
+            </p>
+            {left > 0 ? <DeckFan size={view.deckSize} taken={view.taken} back={config.back} onPick={doPick} shuffling={shuffling} disabled={busy} /> : null}
+          </div>
+
+          {need != null ? (
+            <p className="tr-warn">
+              {u.needPing(need)} <Link href="/wallet">{u.getPing} →</Link>
+            </p>
+          ) : null}
+          {error ? <p className="tr-warn">{error}</p> : null}
+
+          <button type="button" className="tr-cta" onClick={reveal} disabled={!view.complete || busy}>
+            <span className="tr-cta-star" aria-hidden="true">✦</span>
+            <span className="tr-cta-text">
+              <b>{view.complete ? u.revealCta : u.pickMore(left)}</b>
+              <small>{view.ping > 0 ? u.ping(view.ping) : u.freeWord}</small>
+            </span>
+            <span className="tr-cta-price">
+              <b>{view.ping}</b>
+              <span aria-hidden="true">🪙</span>
+            </span>
+          </button>
+          <p className="tr-footnote tr-mono">WATCHAT TAROT ENGINE · 🔒 {u.serverLocked}</p>
         </section>
       ) : null}
 
-      {(stage === "deck" || stage === "reading") && view ? (
+      {stage === "reading" && view ? (
         <section className="tr-session">
           {view.question ? (
             <p className="tr-question">
@@ -744,51 +825,9 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
 
           <Table view={view} open={open} back={config.back} lang={locale} onCard={onCard} />
 
-          {stage === "deck" ? (
-            <div className="tr-deckzone tr-fade">
-              <p className="tr-focus">{u.focus}</p>
-              <div className="tr-actions">
-                <button type="button" className="tr-ghost tr-btn" onClick={doShuffle} disabled={!view.canShuffle || busy}>
-                  ⟲ {u.shuffle}
-                </button>
-                <button type="button" className="tr-ghost tr-btn" onClick={() => setCutting((c) => !c)} disabled={!view.canShuffle || busy}>
-                  ✂ {u.cut}
-                </button>
-              </div>
-              {cutting ? (
-                <div className="tr-cut">
-                  <small>{u.cutPick}</small>
-                  <div>
-                    {[1, 2].map((p) => (
-                      <button key={p} type="button" onClick={() => doCut(p)} aria-label={`${u.cut} ${p}`}>
-                        <span className="tr-pile" />
-                        <span className="tr-pile tr-pile2" />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-              <p className="tr-count">
-                {u.pickN(left)} <small>· {u.locked}</small>
-              </p>
-              <DeckFan size={view.deckSize} taken={view.taken} back={config.back} onPick={doPick} shuffling={shuffling} disabled={busy} />
-            </div>
-          ) : null}
-
-          {stage === "reading" ? (
+          {true ? (
             <div className="tr-reading tr-fade" ref={reading}>
-              {!allOpen ? (
-                <div className="tr-actions">
-                  <button type="button" className="tr-gold" onClick={revealNext}>
-                    ✦ {view.positions.length === 1 ? u.revealOne : u.reveal}
-                  </button>
-                  {view.positions.length > 1 ? (
-                    <button type="button" className="tr-ghost tr-btn" onClick={revealAll}>
-                      {u.revealAll}
-                    </button>
-                  ) : null}
-                </div>
-              ) : !view.reading ? (
+              {!allOpen ? null : !view.reading ? (
                 <div className="tr-studying">
                   <span className="tr-candle" aria-hidden="true" />
                   {u.studying}
@@ -810,7 +849,7 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
                           {c.aspect ? ` · ${c.aspect}` : ""}
                         </small>
                         <h3>
-                          {L({ ar: c.pick.card.nameAr, en: c.pick.card.nameEn })} <span className="tr-orient">{c.pick.r ? u.reversed : u.upright}</span>
+                          {c.pick.card ? L({ ar: c.pick.card.nameAr, en: c.pick.card.nameEn }) : ""} <span className="tr-orient">{c.pick.r ? u.reversed : u.upright}</span>
                         </h3>
                         {c.reading ? (
                           <>
@@ -924,19 +963,21 @@ function ReadingBody({ view, lang, u, focus }: { view: TarotView; lang: Lang; u:
         </div>
       ) : null}
       {view.positions.map((pos, i) => {
-        const pick = view.picks.find((p) => p.pos === pos.key)!;
+        const pick = view.picks.find((p) => p.pos === pos.key);
+        const card = pick?.card;
         const c = r.cards.find((x) => x.n === i + 1);
+        if (!pick || !card) return null;
         return (
           <article key={pos.key} id={`tr-c${i}`} className={`tr-block tr-cardread${focus === i ? " tr-focused" : ""}`}>
-            <div className="tr-thumb">{pick.card.image ? <img src={pick.card.image} alt="" className={pick.r ? "tr-flip180" : ""} /> : <span>{pick.card.emoji}</span>}</div>
+            <div className="tr-thumb">{card.image ? <img src={card.image} alt="" className={pick.r ? "tr-flip180" : ""} /> : <span>{card.emoji}</span>}</div>
             <div>
               <small className="tr-eyebrow">
                 {i + 1} · {L(pos)}
               </small>
               <h3>
-                {L({ ar: pick.card.nameAr, en: pick.card.nameEn })} <span className="tr-orient">{pick.r ? u.reversed : u.upright}</span>
+                {L({ ar: card.nameAr, en: card.nameEn })} <span className="tr-orient">{pick.r ? u.reversed : u.upright}</span>
               </h3>
-              <p className="tr-keys">{(pick.r ? pick.card.keywordsRev : pick.card.keywordsUp).join(" · ")}</p>
+              <p className="tr-keys">{(pick.r ? card.keywordsRev : card.keywordsUp).join(" · ")}</p>
               {c?.symbolism ? (
                 <p className="tr-sym">
                   <b>{u.symbolism}:</b> {c.symbolism}
