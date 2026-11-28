@@ -8,7 +8,7 @@ import { after } from "next/server";
 import { audit, requireAdmin } from "@/lib/admin/auth";
 import { bool, done, int, str, uuid } from "@/lib/admin/forms";
 import { cleanSettings } from "@/lib/hotseat/generate";
-import { approveEpisode, buildHostBible, ensureEpisode, episode, generateEpisode, isWriting, publishAt, regenerate, saveDraft } from "@/lib/hotseat/store";
+import { approveEpisode, buildHostBible, deleteUnplayedEpisode, rescheduleEpisode, ensureEpisode, episode, generateEpisode, isWriting, regenerate, saveDraft } from "@/lib/hotseat/store";
 import { cleanPath } from "@/lib/play/home";
 import { db } from "@/lib/supabase";
 
@@ -160,9 +160,13 @@ export async function approveAction(fd: FormData) {
   if (!id) done(BASE, "Episode not found.", "err");
   const day = str(fd, "publish_day", 10);
   const hour = int(fd, "publish_hour", 7);
-  const when = DAY.test(day) ? publishAt(day, Math.min(Math.max(hour, 0), 23)) : undefined;
-  const r = await approveEpisode(admin.tenantId, id, admin.id, when);
-  await audit(admin, "hotseat.approved", "hs_episode", id, { when });
+  // Approving with a date moves the episode to that day (one episode per day).
+  if (DAY.test(day)) {
+    const moved = await rescheduleEpisode(admin.tenantId, id, day, hour, fd.get("swap") === "on");
+    if (moved.error) done(`${BASE}/${id}`, moved.error, "err");
+  }
+  const r = await approveEpisode(admin.tenantId, id, admin.id);
+  await audit(admin, "hotseat.approved", "hs_episode", id, { day: DAY.test(day) ? day : null });
   revalidatePath("/hotseat");
   done(`${BASE}/${id}`, r.error ?? "Approved and scheduled.", r.error ? "err" : "ok");
 }
@@ -188,4 +192,32 @@ export async function bannerAction(fd: FormData) {
   revalidatePath("/");
   revalidatePath("/rooms");
   done(`${BASE}/${id}`, "Banner saved. The Home and Rooms cards use it while this episode is live.");
+}
+
+/** Change when an episode goes live (also for approved / scheduled ones). */
+export async function rescheduleAction(fd: FormData) {
+  const admin = await requireAdmin("play");
+  const id = uuid(fd, "id");
+  if (!id) done(BASE, "Episode not found.", "err");
+  const day = str(fd, "publish_day", 10);
+  const r = await rescheduleEpisode(admin.tenantId, id, day, int(fd, "publish_hour", 7), fd.get("swap") === "on");
+  if (r.error) done(`${BASE}/${id}`, r.error, "err");
+  await audit(admin, "hotseat.rescheduled", "hs_episode", id, { day, swapped: r.swapped ?? null });
+  revalidatePath("/hotseat");
+  revalidatePath("/");
+  revalidatePath("/rooms");
+  done(`${BASE}/${id}`, r.swapped ? `Moved to ${day} — the two episodes swapped days.` : `Moved to ${day}.`);
+}
+
+/** Delete an episode nobody has played (needs the confirm tick). */
+export async function deleteEpisodeAction(fd: FormData) {
+  const admin = await requireAdmin("play");
+  const id = uuid(fd, "id");
+  if (!id) done(BASE, "Episode not found.", "err");
+  if (fd.get("confirm") !== "on") done(`${BASE}/${id}`, "Tick the box to confirm the delete.", "err");
+  const r = await deleteUnplayedEpisode(admin.tenantId, id);
+  if (r.error) done(`${BASE}/${id}`, r.error, "err");
+  await audit(admin, "hotseat.deleted", "hs_episode", id, {});
+  revalidatePath("/hotseat");
+  done(BASE, "Episode deleted.");
 }

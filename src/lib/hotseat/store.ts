@@ -639,3 +639,47 @@ export async function liveShowCard(tenantId: string, viewerId: string | null): P
   return { image: ep.banner ?? ep.host?.image ?? null, titleAr: t.ar || t.en || "", titleEn: t.en || t.ar || "", players: count ?? 0, answered: (mine.data as { status?: string } | null)?.status === "done" };
 }
 
+
+/** The Gulf-time hour an episode goes live. */
+export const gulfHour = (iso: string) => Number(new Date(iso).toLocaleString("en-GB", { timeZone: "Asia/Dubai", hour: "2-digit", hour12: false }).slice(0, 2)) % 24;
+
+/**
+ * Move an episode to another day / hour. A day holds one episode: if the new day is taken, refuse unless `swap`,
+ * which gives the other episode this one's old day (keeping its own hour). Days before today are refused.
+ */
+export async function rescheduleEpisode(tenantId: string, episodeId: string, day: string, hour: number, swap = false): Promise<{ error?: string; swapped?: string }> {
+  const ep = await episode(episodeId, tenantId);
+  if (!ep) return { error: "Episode not found." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(`${day}T00:00:00Z`))) return { error: "Pick a date." };
+  if (day < playDay()) return { error: "Pick today or a later day." };
+  const h = Math.min(Math.max(Math.round(hour), 0), 23);
+  const { data: other } = await db().from("hs_episodes").select("id, day, publish_at, draft, topic_direction").eq("tenant_id", tenantId).eq("day", day).neq("id", ep.id).maybeSingle();
+  if (other && !swap) {
+    const d = other.draft as Package | null;
+    const name = d?.title?.en || d?.title?.ar || (other.topic_direction as string) || "another episode";
+    return { error: `${day} already has “${name}”. Tick “Swap days” to swap them, or pick another day.` };
+  }
+  if (other) {
+    // The day is unique per label, so park this one on a placeholder day while the two trade places.
+    const park = await db().from("hs_episodes").update({ day: "1900-01-01" }).eq("id", ep.id);
+    if (park.error) return { error: "Couldn't move it — try again." };
+    await db().from("hs_episodes").update({ day: ep.day, publish_at: publishAt(ep.day, gulfHour(other.publish_at as string)) }).eq("id", other.id);
+  }
+  const { error } = await db().from("hs_episodes").update({ day, publish_at: publishAt(day, h), updated_at: new Date().toISOString() }).eq("id", ep.id);
+  if (error) {
+    if (other) await db().from("hs_episodes").update({ day: ep.day }).eq("id", ep.id);
+    return { error: "Couldn't move it — try again." };
+  }
+  return other ? { swapped: other.id as string } : {};
+}
+
+/** Delete an episode nobody has played yet (scheduled by mistake, unwanted day). */
+export async function deleteUnplayedEpisode(tenantId: string, episodeId: string): Promise<{ error?: string }> {
+  const ep = await episode(episodeId, tenantId);
+  if (!ep) return { error: "Episode not found." };
+  const { count } = await db().from("hs_sessions").select("id", { count: "exact", head: true }).eq("episode_id", ep.id);
+  if (count) return { error: `${count} viewer${count === 1 ? " has" : "s have"} played it — take it off the schedule instead.` };
+  if (isWriting(ep)) return { error: "Claude is writing it — wait until it finishes." };
+  const { error } = await db().from("hs_episodes").delete().eq("id", ep.id).eq("tenant_id", tenantId);
+  return error ? { error: "Couldn't delete it." } : {};
+}
