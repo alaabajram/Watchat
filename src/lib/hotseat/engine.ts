@@ -2,8 +2,8 @@
 // It tracks the stage, maps a tapped reply or typed text to a reaction, picks a variation this viewer hasn't
 // seen, follows the branches to the verdict and adds up the verdict points.
 
-import { classify, MIN_CONFIDENCE, reactionFor, type Intent } from "./classify";
-import { pickLang, type Lang, type Package, type ReactionKey, type Stage, type T, type Verdict } from "./types";
+import { classify, MIN_CONFIDENCE, normalize, reactionFor, type Intent } from "./classify";
+import { pickLang, type Lang, type Option, type Package, type ReactionKey, type Stage, type T, type Verdict } from "./types";
 
 export type Msg = { from: "host" | "user"; text: string; at: number };
 export type Reply = { id: string; label: string };
@@ -22,6 +22,8 @@ export type SessionState = {
   history: Msg[];
   strikes: number;
   free: number;
+  /** Times the host pulled the viewer back to the current question (stage id → count). */
+  nudges?: Record<string, number>;
   intents: { stage: string; intent: Intent; confidence: number; typed: boolean }[];
   verdict: string | null;
   startedAt: number;
@@ -32,13 +34,19 @@ export type Turn = { messages: string[]; replies: Reply[]; done: boolean; progre
 export type Input = { option: string } | { text: string; ai?: { intent: ReactionKey; confidence: number } };
 
 /** Generic lines used when the episode has none for a case (both languages). */
-export const BUILTIN: Record<"lowConfidence" | "question" | "inappropriate" | "refuse" | "verdictIntro" | "closing", T[]> = {
+export const BUILTIN: Record<"lowConfidence" | "question" | "offTopic" | "lastChance" | "inappropriate" | "refuse" | "verdictIntro" | "closing", T[]> = {
   lowConfidence: [
     { ar: "مممم، فهمت عليك نص نص 😅 خلّينا نكمل وبنشوف.", en: "Hmm, I half get you 😅 Let's keep going and see." },
     { ar: "جواب غريب… بس عجبني. يلا للسؤال الجاي!", en: "Unusual answer… I kind of like it. On to the next one!" },
     { ar: "سجّلتها عندي 📝 بس ما رح أحكم الحين.", en: "Noted 📝 I'm not judging… yet." },
   ],
   question: [{ ar: "أنا اللي بسأل هون 😏 بس حلو السؤال، بجاوبك بالآخر.", en: "I'm the one asking the questions here 😏 Nice try though." }],
+  offTopic: [
+    { ar: "😂 حلوة، بس ما رح تهرب بهالسهولة.", en: "😂 Nice try, but you're not getting off that easy." },
+    { ar: "خلّينا نرجع للموضوع 👀", en: "Let's get back to the question 👀" },
+    { ar: "ركّز معي شوي 😏", en: "Focus with me for a second 😏" },
+  ],
+  lastChance: [{ ar: "آخر فرصة 😤 اختار جواب من تحت أو قلّي رأيك بصراحة.", en: "Last chance 😤 Pick one of the answers below, or tell me what you really think." }],
   inappropriate: [{ ar: "خلّينا نحافظ على الذوق 😇 جرّب تجاوب بطريقة ثانية.", en: "Let's keep it classy 😇 Try answering another way." }],
   refuse: [{ ar: "تمام، بحسبها «بدون تعليق» 😏 بس ما رح تهرب من الجاي.", en: "Fine, I'll take that as a “no comment” 😏 You won't dodge the next one." }],
   verdictIntro: [{ ar: "طيب… جمعت كل إجاباتك، وهذا حكمي:", en: "Alright… I've added up everything you said. Here's my verdict:" }],
@@ -63,6 +71,27 @@ function choose<X>(list: X[], key: string, state: SessionState, seed: string): {
   state.used.push(`${key}#${pick.i}`);
   if (state.used.length > 200) state.used.splice(0, state.used.length - 200);
   return { item: pick.x, index: pick.i };
+}
+
+/** How many times the host pulls a viewer back to the same question before accepting whatever they typed. */
+export const MAX_NUDGES = 2;
+
+const STOP = new Set(["the", "a", "an", "my", "your", "is", "are", "be", "to", "of", "and", "or", "i", "it", "they", "them", "he", "she", "you", "would", "will", "who", "what", "no", "not", "yes", "ال", "و", "في", "من", "على", "انا", "انت", "هو", "هي", "يا", "اللي", "مش", "ما", "لا"]);
+const tokens = (t: string) => normalize(t).replace(/[?؟]/g, " ").split(" ").filter((w) => w.length >= 3 && !STOP.has(w));
+
+/** A typed answer that names one answer button (e.g. "the friend" for "The friend") picks that button. */
+export function matchOption(stage: Stage, text: string): Option | null {
+  const said = new Set(tokens(text));
+  if (!said.size) return null;
+  const hits = stage.options
+    .map((o) => {
+      const own = new Set([...tokens(o.label.ar ?? ""), ...tokens(o.label.en ?? "")]);
+      // Only words no other button shares count.
+      const others = new Set(stage.options.filter((x) => x !== o).flatMap((x) => [...tokens(x.label.ar ?? ""), ...tokens(x.label.en ?? "")]));
+      return { o, n: [...own].filter((w) => said.has(w) && !others.has(w)).length };
+    })
+    .filter((h) => h.n > 0);
+  return hits.length === 1 ? hits[0].o : null;
 }
 
 const stageById = (pkg: Package, id: string) => pkg.stages.find((s) => s.id === id) ?? null;
@@ -175,6 +204,14 @@ export function answer(pkg: Package, state: SessionState, input: Input, seed: st
     if (stage.poll) state.picks[stage.id] = opt.id;
     state.answers[stage.id] = opt.id;
     state.intents.push({ stage: stage.id, intent: key, confidence: 1, typed: false });
+  } else if (matchOption(stage, input.text) && classify(input.text, { lang: state.lang }).intent !== "inappropriate") {
+    // Typed the gist of an answer button: same as tapping it.
+    const opt = matchOption(stage, input.text)!;
+    key = opt.intent;
+    points = opt.points;
+    if (stage.poll) state.picks[stage.id] = opt.id;
+    state.answers[stage.id] = opt.id;
+    state.intents.push({ stage: stage.id, intent: key, confidence: 0.8, typed: true });
   } else {
     const local = classify(input.text, { lang: state.lang, extra: stage.keywords });
     const c = local.confidence < MIN_CONFIDENCE && local.intent !== "inappropriate" && input.ai ? { ...local, intent: input.ai.intent as Intent, confidence: input.ai.confidence } : local;
@@ -193,6 +230,24 @@ export function answer(pkg: Package, state: SessionState, input: Input, seed: st
     } else {
       key = reactionFor(c.intent);
       if (c.intent === "question") prefix = line(pkg.fallbacks.question, BUILTIN.question, "question", state, seed);
+    }
+    // Not an answer (gibberish, "yalla", just laughing, a question back): pull them back to the question
+    // instead of moving on — up to MAX_NUDGES times, then accept it so nobody gets stuck.
+    const answers = stage.options.some((o) => o.intent === key) && c.confidence >= MIN_CONFIDENCE && c.intent !== "question";
+    const dodge = c.confidence < MIN_CONFIDENCE || c.intent === "question" || ((key === "funny" || key === "unexpected") && !answers);
+    const nudges = state.nudges?.[stage.id] ?? 0;
+    if (dodge && c.intent !== "inappropriate" && nudges < MAX_NUDGES) {
+      state.nudges = { ...(state.nudges ?? {}), [stage.id]: nudges + 1 };
+      const pull =
+        nudges === 0
+          ? c.intent === "question"
+            ? prefix
+            : line(pkg.fallbacks.offTopic ?? [], BUILTIN.offTopic, "offtopic", state, seed)
+          : line([], BUILTIN.lastChance, "lastchance", state, seed);
+      const again = line(stage.ask, [], `ask:${stage.id}`, state, seed);
+      const out = [pull, again].filter(Boolean);
+      say(state, out, now);
+      return turn(pkg, state, out, repliesFor(stage, state.lang));
     }
     // A typed answer that matches a quick reply's meaning counts like that reply (poll + points).
     const match = stage.options.find((o) => o.intent === key);

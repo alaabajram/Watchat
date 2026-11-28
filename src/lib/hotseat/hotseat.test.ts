@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { classify, MIN_CONFIDENCE, normalize } from "./classify";
-import { answer, computeVerdict, current, newSession, open, pathLength, readState } from "./engine";
+import { answer, computeVerdict, current, matchOption, newSession, open, pathLength, readState } from "./engine";
 import { community } from "./results";
 import { STARTER_EPISODE } from "./starter";
 import { cleanPackage } from "./types";
@@ -86,13 +86,20 @@ describe("show runner", () => {
     answer(pkg, s, { text: "على حسب شو كانوا يحكوا" }, "x");
     expect(s.at).toBe("dep");
     expect(s.picks.main).toBe("depends");
-    answer(pkg, s, { text: "زرافة طائرة" }, "x"); // nonsense → low confidence → generic, still moves on
+    // Nonsense → the host pulls them back to the question (twice), then accepts it so nobody gets stuck.
+    const n1 = answer(pkg, s, { text: "زرافة طائرة" }, "x");
+    expect(s.at).toBe("dep");
+    expect(n1.replies.length).toBeGreaterThan(0);
+    expect(n1.messages.length).toBe(2);
+    answer(pkg, s, { text: "ههههههه" }, "x");
+    expect(s.at).toBe("dep");
+    answer(pkg, s, { text: "زرافة طائرة" }, "x");
     expect(s.at).toBe("twist");
     expect(s.intents.at(-1)!.confidence).toBeLessThan(MIN_CONFIDENCE);
     const t = answer(pkg, s, { text: "التنين" }, "x");
     expect(t.done).toBe(true);
     expect(s.picks.twist).toBe("both");
-    expect(s.free).toBe(4);
+    expect(s.free).toBe(6);
   });
 
   it("inappropriate text gets one warning, then moves on (no loops)", () => {
@@ -207,5 +214,36 @@ describe("hot seat room card", () => {
   });
   it("works for a room without a round today", () => {
     expect((withShow({ ...room, round: null as unknown }, card).round as unknown as { promptAr: string }).promptAr).toBe("غني وسخيف؟");
+  });
+});
+
+describe("staying on topic", () => {
+  const pkg = cleanPackage(STARTER_EPISODE);
+  it("reads laughter in any spelling", () => {
+    expect(classify("hahah", { lang: "en" }).intent).toBe("funny");
+    expect(classify("hehehe", { lang: "en" }).intent).toBe("funny");
+    expect(classify("lolll", { lang: "en" }).intent).toBe("funny");
+  });
+  it("pulls 'yalla' / 'hahah' back to the question with the buttons, in the viewer's language", () => {
+    const s = newSession("en");
+    open(pkg, s, "q");
+    answer(pkg, s, { option: "go" }, "q");
+    const at = s.at;
+    const t = answer(pkg, s, { text: "yalla" }, "q");
+    expect(s.at).toBe(at);
+    expect(t.replies.length).toBeGreaterThan(0);
+    expect(t.messages.at(-1)).toBeTruthy();
+    expect(Object.keys(s.scores).length).toBe(0);
+    answer(pkg, s, { text: "hahah" }, "q");
+    expect(s.at).toBe(at);
+    expect(s.nudges?.[at]).toBe(2);
+  });
+  it("a typed answer naming a button counts as that button", () => {
+    const stage = pkg.stages[0];
+    const o = stage.options[0];
+    const word = (o.label.en ?? "").split(" ").find((w) => w.length >= 4 && !stage.options.slice(1).some((x) => (x.label.en ?? "").toLowerCase().includes(w.toLowerCase())));
+    if (!word) return;
+    expect(matchOption(stage, `well, ${word.toLowerCase()} I guess`)?.id).toBe(o.id);
+    expect(matchOption(stage, "zzz")).toBeNull();
   });
 });
