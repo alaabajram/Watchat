@@ -10,6 +10,7 @@ import { currentTenantId } from "@/lib/supabase";
 import { wabaConfigured } from "@/lib/whatsapp/templates";
 import { runMessaging } from "@/lib/messaging/runner";
 import { runPlayCron } from "@/lib/play/store";
+import { runHotSeatCron } from "@/lib/hotseat/store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -52,7 +53,14 @@ export async function GET(req: NextRequest) {
   } catch (e) {
     play = e instanceof Error ? e.message : "play cron failed";
   }
+  // Daily Hot Seat: create the coming days' episodes and generate them ahead (resumable steps).
+  let hotseat: unknown = "skipped";
+  try {
+    hotseat = await runHotSeatCron(await currentTenantId());
+  } catch (e) {
+    hotseat = e instanceof Error ? e.message : "hot seat cron failed";
+  }
   const summary = await runMessaging();
-  console.log("[cron] messaging", JSON.stringify({ templates, flows, growth, billing, play, ...summary }));
+  console.log("[cron] messaging", JSON.stringify({ templates, flows, growth, billing, play, hotseat, ...summary }));
   return NextResponse.json({ templates, flows, growth, play, ...summary });
 }

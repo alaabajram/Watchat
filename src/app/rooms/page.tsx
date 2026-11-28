@@ -12,6 +12,7 @@ import { groupKey } from "@/lib/people/card";
 import { compact, homeLayout, type L } from "@/lib/play/home";
 import { ensureStarter, homeContent, liveRooms, playSettings, weeklyScore, type RoomCard } from "@/lib/play/store";
 import { CROWD_WORD, DEFAULT_CTA, secondsToNextRound } from "@/lib/rooms/display";
+import { liveEpisode } from "@/lib/hotseat/store";
 import { getSessionViewer } from "@/lib/session";
 import { currentTenantId } from "@/lib/supabase";
 import { getBalance } from "@/lib/wallet";
@@ -69,6 +70,9 @@ export default async function RoomsPage({ searchParams }: { searchParams: Promis
     playSettings(tenantId),
   ]);
   const page = content.roomsPage;
+  const show = await liveEpisode(tenantId);
+  // Hot seat rooms open today's Daily Hot Seat chat show when one is live.
+  const href = (r: RoomCard) => (show && r.mechanic === "hot_seat" ? "/hotseat" : `/rooms/${r.slug}`);
 
   // Group tabs from the rooms' own groups.
   const groups: { key: string; ar: string; en: string }[] = [];
@@ -132,7 +136,7 @@ export default async function RoomsPage({ searchParams }: { searchParams: Promis
 
         {/* Main stage */}
         {hero ? (
-          <Link href={`/rooms/${hero.slug}`} className="hm-card hm-hero" style={{ ["--hm-accent" as string]: hero.color }}>
+          <Link href={href(hero)} className="hm-card hm-hero" style={{ ["--hm-accent" as string]: hero.color }}>
             <div className="hm-img hm-shade" style={{ ["--hm-accent" as string]: hero.color }}>
               {hero.image ? <img src={hero.image} alt="" /> : <span className="hm-emoji" aria-hidden="true">{hero.emoji}</span>}
               {R(hero.tagAr, hero.tagEn) ? <span className="hm-badge rm-tag">[ {R(hero.tagAr, hero.tagEn)} ]</span> : null}
@@ -165,7 +169,7 @@ export default async function RoomsPage({ searchParams }: { searchParams: Promis
               {grid.map((r, i) => {
                 const red = i % 4 === 1;
                 return (
-                  <Link key={r.id} href={`/rooms/${r.slug}`} className={`hm-card hm-tile${red ? " hm-card-red" : ""}`} style={{ ["--hm-accent" as string]: r.color }}>
+                  <Link key={r.id} href={href(r)} className={`hm-card hm-tile${red ? " hm-card-red" : ""}`} style={{ ["--hm-accent" as string]: r.color }}>
                     <div className="hm-img" style={{ ["--hm-accent" as string]: r.color }}>
                       {r.image ? <img src={r.image} alt="" loading="lazy" /> : <span className="hm-emoji" aria-hidden="true">{r.emoji}</span>}
                       {R(r.tagAr, r.tagEn) ? <span className={`hm-badge rm-tag${red ? " rm-tag-red" : ""}`}>[ {R(r.tagAr, r.tagEn)} ]</span> : null}
