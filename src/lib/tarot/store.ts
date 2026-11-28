@@ -24,7 +24,7 @@ const secureRng = () => randomInt(0, 2 ** 32) / 2 ** 32;
 // Settings and the team's deck
 // ---------------------------------------------------------------------------
 
-export type TarotConfig = { settings: TarotSettings; back: string | null; backPath: string | null; reader: string | null; readerPath: string | null; hero: string | null; heroIsVideo: boolean };
+export type TarotConfig = { settings: TarotSettings; back: string | null; backPath: string | null; reader: string | null; readerPath: string | null; hero: string | null; heroIsVideo: boolean; spreadArt: Record<string, string> };
 
 export async function tarotConfig(tenantId: string): Promise<TarotConfig> {
   const [{ data }, play] = await Promise.all([db().from("tarot_settings").select("*").eq("tenant_id", tenantId).maybeSingle(), playSettings(tenantId)]);
@@ -33,6 +33,10 @@ export async function tarotConfig(tenantId: string): Promise<TarotConfig> {
     settings,
     hero: playImage(settings.heroPath),
     heroIsVideo: /\.(mp4|webm)$/i.test(settings.heroPath ?? ""),
+    spreadArt: Object.fromEntries(Object.entries(settings.spreadArt).flatMap(([k, p]) => {
+      const url = playImage(p);
+      return url ? [[k, url]] : [];
+    })),
     back: playImage(data?.back_path),
     backPath: (data?.back_path as string) ?? null,
     reader: playImage(data?.reader_path),

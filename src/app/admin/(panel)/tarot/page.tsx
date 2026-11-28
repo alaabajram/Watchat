@@ -9,7 +9,8 @@ import { TarotDeckUpload } from "@/components/admin/TarotDeckUpload";
 import { requireAdmin } from "@/lib/admin/auth";
 import { db } from "@/lib/supabase";
 import { CARDS, SUIT_NAMES } from "@/lib/tarot/cards";
-import { READER_MODELS } from "@/lib/tarot/settings";
+import { READER_MODELS, SPREAD_KEYS } from "@/lib/tarot/settings";
+import { spreadDef } from "@/lib/tarot/engine";
 import { tarotConfig, tarotDeck } from "@/lib/tarot/store";
 import { saveTarotSettingsAction } from "../../tarot-actions";
 
@@ -138,6 +139,25 @@ export default async function AdminTarot({ searchParams }: { searchParams: Promi
             Reader title (English)
             <input name="readerTitleEn" defaultValue={s.readerTitleEn} maxLength={40} />
           </label>
+        </div>
+
+        <div className="row" style={{ gap: 12, flexWrap: "wrap" }}>
+          <label>
+            Deck name (Arabic)
+            <input name="deckNameAr" defaultValue={s.deckNameAr} maxLength={40} dir="rtl" />
+          </label>
+          <label>
+            Deck name (English)
+            <input name="deckNameEn" defaultValue={s.deckNameEn} maxLength={40} />
+          </label>
+        </div>
+
+        <h3 style={{ margin: "8px 0 0" }}>Spread pictures</h3>
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>Optional square picture for each reading type on the reading room&apos;s cards (an emoji tile shows otherwise).</p>
+        <div className="row" style={{ gap: 12, flexWrap: "wrap" }}>
+          {SPREAD_KEYS.map((k) => (
+            <ImageField key={k} name={`art_${k}`} label={spreadDef(k)?.en ?? k} path={s.spreadArt[k] ?? null} url={cfg.spreadArt[k] ?? null} ratio="1 / 1" />
+          ))}
         </div>
 
         <h3 style={{ margin: "8px 0 0" }}>Today page hero</h3>

@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SPREADS, type Position, type SpreadId } from "@/lib/tarot/engine";
 import type { ChatMsg, PublicCard, TarotView, ViewPick } from "@/lib/tarot/store";
 import { postJson } from "../play/post";
-import { cue, isMuted, setMuted, unlockSound } from "./sound";
+import { ambient, cue, isMuted, setMuted, unlockSound } from "./sound";
 
 export type RoomConfig = {
   readerName: string;
@@ -19,6 +19,24 @@ export type RoomConfig = {
   back: string | null;
   prices: { daily: number; p1: number; p3: number; p5: number; p10: number };
   dailyDone: string | null;
+  readerTitle: string;
+  deckName: string;
+  /** Today's word from the card of the day (null until drawn). */
+  todayWord: string | null;
+  streak: number;
+  spreadArt: Record<string, string>;
+  chamber: { media: string | null; isVideo: boolean };
+};
+
+/** How each reading type is presented in the room: ribbon, call to action, depth line and colour. */
+const SPREAD_LOOK: Record<SpreadId, { tagAr: string; tagEn: string; ctaAr: string; ctaEn: string; metaAr: string; metaEn: string; tone: "gold" | "green" | "coral" | "violet" | "blue" }> = {
+  daily: { tagAr: "مجانية اليوم", tagEn: "Free", ctaAr: "سحب الورقة", ctaEn: "Draw", metaAr: "سحب فوري", metaEn: "Instant draw", tone: "gold" },
+  three: { tagAr: "الأكثر طلباً", tagEn: "Popular", ctaAr: "بدء القراءة", ctaEn: "Begin", metaAr: "عمق متوسط", metaEn: "Medium depth", tone: "green" },
+  love: { tagAr: "تناغم عميق", tagEn: "Synergy", ctaAr: "كشف الرابطة", ctaEn: "Reveal the bond", metaAr: "كشف الروابط", metaEn: "Bonds revealed", tone: "coral" },
+  career: { tagAr: "تخطيط", tagEn: "Strategy", ctaAr: "استشارة المسار", ctaEn: "Consult the path", metaAr: "تخطيط وتوجيه", metaEn: "Planning & guidance", tone: "gold" },
+  decision: { tagAr: "وضوح", tagEn: "Clarity", ctaAr: "فتح البصيرة", ctaEn: "Open insight", metaAr: "أعلى وضوح", metaEn: "Highest clarity", tone: "violet" },
+  celtic: { tagAr: "قراءة شاملة", tagEn: "Master", ctaAr: "القراءة الكاملة", ctaEn: "Full reading", metaAr: "الصورة الكاملة", metaEn: "The whole picture", tone: "violet" },
+  custom: { tagAr: "على مقاسك", tagEn: "Open", ctaAr: "اسأل سؤالك", ctaEn: "Ask yours", metaAr: "القارئة تقترح الأنسب", metaEn: "The reader suggests", tone: "blue" },
 };
 
 type Lang = "ar" | "en";
@@ -92,6 +110,22 @@ const T = {
     readingFor: "سؤالك",
     general: "قراءة عامة",
     offer: "اسحب ورقة توضيح",
+    exit: "خروج",
+    subtitle: "MYSTIC SANCTUARY // CH.04",
+    energy: "طاقة اليوم",
+    energyNone: "اسحب ورقة اليوم",
+    deck: "المجموعة",
+    streakLine: (n: number) => `سلسلة البصيرة اليومية: يوم ${Math.min(n, 7)}/7`,
+    select: "اختر نوع القراءة",
+    selectEn: "// SELECT SPREAD",
+    paths: (n: number) => `${n} مسارات كشف`,
+    cardsN: (n: number) => (n === 1 ? "ورقة 1" : `${n} أوراق`),
+    chamberTitle: "المحراب",
+    chamberText: "جو المحراب مشحون بالسكينة والطاقة الأثيرية",
+    meditate: "تأمل هادئ",
+    meditating: "إيقاف التأمل",
+    balanceLine: (n: number) => `رصيدك: ${n} PING`,
+    topUp: "شحن المحفظة",
   },
   en: {
     room: "The reading room",
@@ -160,6 +194,22 @@ const T = {
     readingFor: "Your question",
     general: "A general reading",
     offer: "Draw a clarification card",
+    exit: "Exit",
+    subtitle: "MYSTIC SANCTUARY // CH.04",
+    energy: "Today's energy",
+    energyNone: "draw today's card",
+    deck: "Deck",
+    streakLine: (n: number) => `Daily insight streak: day ${Math.min(n, 7)}/7`,
+    select: "Choose your reading",
+    selectEn: "// SELECT SPREAD",
+    paths: (n: number) => `${n} paths`,
+    cardsN: (n: number) => (n === 1 ? "1 card" : `${n} cards`),
+    chamberTitle: "The Arcane Chamber",
+    chamberText: "The chamber is charged with stillness and ethereal energy",
+    meditate: "Quiet meditation",
+    meditating: "Stop meditation",
+    balanceLine: (n: number) => `Your balance: ${n} PING`,
+    topUp: "Top up",
   },
 };
 
@@ -307,6 +357,8 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
   const [title, setTitle] = useState(initial?.title ?? "");
   const [titleSaved, setTitleSaved] = useState(false);
   const [muted, setMutedState] = useState(false);
+  const [meditating, setMeditating] = useState(false);
+  useEffect(() => () => void ambient(false), []);
   const reading = useRef<HTMLDivElement>(null);
   const reqRead = useRef<string | null>(null);
 
@@ -349,6 +401,8 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
   // --- welcome → consult ---------------------------------------------------
   const chooseSpread = async (s: SpreadId) => {
     unlockSound();
+    ambient(false);
+    setMeditating(false);
     setSpread(s);
     setIntake(null);
     setAnswer("");
@@ -473,6 +527,8 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
     if (r.ok) setTitleSaved(true);
   };
   const reset = () => {
+    ambient(false);
+    setMeditating(false);
     setStage("welcome");
     setView(null);
     setQuestion("");
@@ -487,21 +543,27 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
   };
 
   const Header = (
-    <div className="tr-top">
+    <div className="tr-top tr-bar">
       {stage !== "welcome" ? (
-        <button type="button" className="tr-ghost" onClick={reset}>
-          ← {u.back}
+        <button type="button" className="tr-esc" onClick={reset}>
+          {locale === "ar" ? "›" : "‹"} {u.back}
         </button>
       ) : (
-        <span className="tr-eyebrow">✦ {u.room} ✦</span>
-      )}
-      <span className="tr-top-end">
-        <Link className="tr-ghost" href="/wallet">
-          ◈ {balance}
+        <Link className="tr-esc" href="/today">
+          {locale === "ar" ? "›" : "‹"} <small>ESC</small> {u.exit}
         </Link>
-        <button type="button" className="tr-ghost" onClick={toggleMute} aria-label={muted ? u.unmute : u.mute}>
+      )}
+      <span className="tr-bar-title">
+        <b>✦ {u.room}</b>
+        <small dir="ltr">{u.subtitle}</small>
+      </span>
+      <span className="tr-top-end">
+        <button type="button" className="tr-icon" onClick={toggleMute} aria-label={muted ? u.unmute : u.mute}>
           {muted ? "🔇" : "🔊"}
         </button>
+        <Link className="tr-pingpill" href="/wallet">
+          <small>PING</small> <b>{balance}</b> <span aria-hidden="true">🪙</span>
+        </Link>
       </span>
     </div>
   );
@@ -526,25 +588,100 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
 
       {stage === "welcome" ? (
         <section className="tr-welcome tr-fade">
-          <Reader line={config.greeting} />
-          <h2 className="tr-h2">{u.choose}</h2>
+          <div className="tr-host">
+            <div className="tr-host-top">
+              <span className="tr-host-pic">
+                {config.readerImage ? <img src={config.readerImage} alt="" /> : <span aria-hidden="true">☾</span>}
+                <i className="tr-host-badge">● {locale === "ar" ? "عرّافة" : "Oracle"}</i>
+              </span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div className="tr-host-name">
+                  <b>{config.readerName}</b>
+                  <span className="tr-host-title">{config.readerTitle}</span>
+                </div>
+                <p className="tr-host-quote">«{config.greeting}»</p>
+                <div className="tr-host-meta">
+                  <span>
+                    <small>{u.energy}:</small> <b>{config.todayWord ?? u.energyNone} ✦</b>
+                  </span>
+                  <span>
+                    <small>{u.deck}:</small> <b>{config.deckName}</b>
+                  </span>
+                </div>
+              </div>
+            </div>
+            <div className="tr-host-foot">
+              <span>
+                🔥 {u.streakLine(config.streak)}
+              </span>
+              <span className="tr-dots7" aria-hidden="true">
+                {Array.from({ length: 7 }, (_, i) => (
+                  <i key={i} className={i < Math.min(config.streak, 7) ? "on" : ""} />
+                ))}
+              </span>
+            </div>
+          </div>
+
+          <div className="tr-sec">
+            <h2>
+              <span className="tr-sec-bar" aria-hidden="true" />
+              {u.select} <small>{u.selectEn}</small>
+            </h2>
+            <span className="tr-sec-chip">{u.paths(SPREADS.length)}</span>
+          </div>
+
           <div className="tr-spreads">
             {SPREADS.map((s) => {
+              const look = SPREAD_LOOK[s.id];
               const price = priceOf(s.id);
               const isDaily = s.id === "daily";
+              const art = config.spreadArt[s.id];
+              const tag = isDaily ? (config.dailyDone ? (locale === "ar" ? "قرأتها اليوم" : "Seen today") : `${look.tagEn.toUpperCase()} • ${look.tagAr}`) : `${look.tagEn.toUpperCase()} • ${look.tagAr}`;
+              const cards = s.id === "custom" ? null : sizeOf(s.id);
               return (
-                <button key={s.id} type="button" className={`tr-spread${isDaily ? " tr-spread-daily" : ""}`} onClick={() => chooseSpread(s.id)} disabled={busy}>
-                  <span className="tr-spread-emoji" aria-hidden="true">{s.emoji}</span>
-                  <b>{L({ ar: s.ar, en: s.en })}</b>
-                  <small>{L({ ar: s.blurbAr, en: s.blurbEn })}</small>
-                  <span className="tr-price">{isDaily ? (config.dailyDone ? u.seenToday : u.free) : s.id === "custom" ? `1 · 3 · 5 · 10 — ${u.ping(config.prices.p1)}+` : `${u.cards(sizeOf(s.id))} · ${u.ping(price)}`}</span>
-                </button>
+                <article key={s.id} className={`tr-sp tr-tone-${look.tone}`}>
+                  <span className="tr-ribbon">{tag}</span>
+                  <div className="tr-sp-top">
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div className="tr-sp-head">
+                        <h3>{L({ ar: s.ar, en: s.en })}</h3>
+                        <span className="tr-sp-price">{price} 🪙</span>
+                      </div>
+                      <p>{L({ ar: s.blurbAr, en: s.blurbEn })}</p>
+                    </div>
+                    <span className="tr-sp-art">{art ? <img src={art} alt="" /> : <span aria-hidden="true">{s.emoji}</span>}</span>
+                  </div>
+                  <div className="tr-sp-foot">
+                    <span className="tr-sp-meta">
+                      <b>{cards ? u.cardsN(cards) : locale === "ar" ? "١–١٠ أوراق" : "1–10 cards"}</b> · {L({ ar: look.metaAr, en: look.metaEn })}
+                    </span>
+                    <button type="button" className="tr-sp-cta" onClick={() => chooseSpread(s.id)} disabled={busy}>
+                      <b>{L({ ar: look.ctaAr, en: look.ctaEn })}</b>
+                      <small>{locale === "ar" ? "◂" : "▸"} {price > 0 ? `${price} PING` : isDaily ? (locale === "ar" ? "مجاناً" : "FREE") : ""}</small>
+                    </button>
+                  </div>
+                </article>
               );
             })}
           </div>
-          <Link className="tr-link" href="/tarot/history">
-            {u.history} →
-          </Link>
+
+          <div className="tr-chamber">
+            {config.chamber.media ? config.chamber.isVideo ? <video src={config.chamber.media} autoPlay muted loop playsInline aria-hidden="true" /> : <img src={config.chamber.media} alt="" /> : <span className="tr-chamber-art" aria-hidden="true" />}
+            <span className="tr-chamber-shade" />
+            <div className="tr-chamber-body">
+              <span>
+                <small>{u.chamberTitle.toUpperCase()}</small>
+                <b>{u.chamberText}</b>
+              </span>
+              <button type="button" className={`tr-meditate${meditating ? " on" : ""}`} onClick={() => setMeditating(ambient(!meditating))}>
+                ✦ {meditating ? u.meditating : u.meditate}
+              </button>
+            </div>
+          </div>
+
+          <div className="tr-wallet-line">
+            <span>{u.balanceLine(balance)}</span> · <Link href="/wallet">+ {u.topUp}</Link> · <Link href="/tarot/history">{u.history}</Link>
+          </div>
           <p className="tr-note">{u.disclaimer}</p>
         </section>
       ) : null}

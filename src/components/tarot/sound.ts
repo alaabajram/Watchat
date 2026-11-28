@@ -126,3 +126,66 @@ export function cue(c: TarotCue) {
       break;
   }
 }
+
+// A soft ambient bed for "quiet meditation": two low detuned tones and a breath of filtered noise, slowly swelling.
+let bed: { stop: () => void } | null = null;
+
+export function ambient(on: boolean): boolean {
+  if (!on) {
+    bed?.stop();
+    bed = null;
+    return false;
+  }
+  const ac = audio();
+  if (!ac || bed) return Boolean(bed);
+  const out = ac.createGain();
+  out.gain.setValueAtTime(0.0001, ac.currentTime);
+  out.gain.exponentialRampToValueAtTime(0.05, ac.currentTime + 2.5);
+  out.connect(ac.destination);
+  const lfo = ac.createOscillator();
+  const lfoGain = ac.createGain();
+  lfo.frequency.value = 0.07;
+  lfoGain.gain.value = 0.02;
+  lfo.connect(lfoGain).connect(out.gain);
+  const oscs = [110, 164.8, 220.5].map((f, i) => {
+    const o = ac.createOscillator();
+    o.type = i === 2 ? "triangle" : "sine";
+    o.frequency.value = f;
+    o.detune.value = i * 4 - 4;
+    const g = ac.createGain();
+    g.gain.value = i === 2 ? 0.12 : 0.35;
+    o.connect(g).connect(out);
+    o.start();
+    return o;
+  });
+  const len = ac.sampleRate * 2;
+  const buf = ac.createBuffer(1, len, ac.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  const n = ac.createBufferSource();
+  n.buffer = buf;
+  n.loop = true;
+  const f = ac.createBiquadFilter();
+  f.type = "lowpass";
+  f.frequency.value = 420;
+  const ng = ac.createGain();
+  ng.gain.value = 0.08;
+  n.connect(f).connect(ng).connect(out);
+  n.start();
+  lfo.start();
+  bed = {
+    stop: () => {
+      const t = ac.currentTime;
+      out.gain.cancelScheduledValues(t);
+      out.gain.setValueAtTime(Math.max(out.gain.value, 0.0001), t);
+      out.gain.exponentialRampToValueAtTime(0.0001, t + 1.2);
+      setTimeout(() => {
+        for (const o of oscs) o.stop();
+        n.stop();
+        lfo.stop();
+        out.disconnect();
+      }, 1300);
+    },
+  };
+  return true;
+}
