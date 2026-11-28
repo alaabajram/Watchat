@@ -11,9 +11,10 @@ import { SubmitButton } from "@/components/admin/SubmitButton";
 import { HotSeatPreview } from "@/components/admin/HotSeatPreview";
 import { requireAdmin } from "@/lib/admin/auth";
 import { costEstimate, langsOf, nextStep } from "@/lib/hotseat/generate";
-import { episode, episodeStats, isWriting } from "@/lib/hotseat/store";
+import { episode, episodeStats, gulfHour, isWriting } from "@/lib/hotseat/store";
+import { playDay } from "@/lib/daily/daily";
 import { pickLang, REACTION_KEYS } from "@/lib/hotseat/types";
-import { approveAction, bannerAction, generateAction, regenerateAction, saveDraftAction, unpublishAction } from "../../../hotseat-actions";
+import { approveAction, bannerAction, deleteEpisodeAction, generateAction, rescheduleAction, regenerateAction, saveDraftAction, unpublishAction } from "../../../hotseat-actions";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -35,6 +36,7 @@ export default async function AdminHotSeatEpisode({ params, searchParams }: { pa
   const publishLocal = new Date(ep.publishAt).toLocaleString("en-GB", { timeZone: "Asia/Dubai" });
   const changed = ep.status === "approved" && JSON.stringify(ep.draft) !== JSON.stringify(ep.published);
   const writing = isWriting(ep);
+  const today = playDay();
   // Keep refreshing while Claude writes (and briefly after a start, until the writer has claimed the episode).
   const watch = writing || (sp.writing === "1" && Boolean(step) && !ep.genError);
   const left = pkg ? pkg.stages.filter((s) => !Object.values(s.reactions).some((r) => r && r.length)).length : null;
@@ -93,6 +95,9 @@ export default async function AdminHotSeatEpisode({ params, searchParams }: { pa
                 </option>
               ))}
             </select>
+            <label className="muted">
+              <input type="checkbox" name="swap" /> Swap days if that day is taken
+            </label>
             <button type="submit" disabled={errors.length > 0 || Boolean(step)}>
               Approve &amp; schedule
             </button>
@@ -118,6 +123,44 @@ export default async function AdminHotSeatEpisode({ params, searchParams }: { pa
           </>
         ) : null}
       </div>
+
+      <details className="card" style={{ marginTop: 12 }} open={ep.status === "approved" && !live}>
+        <summary>
+          <b>📅 Schedule</b>{" "}
+          <span className="muted">
+            — {live ? "live now" : ep.status === "approved" ? `goes live ${publishLocal} (Gulf)` : `planned for ${ep.day}`}. Change the day or hour, or delete it if it was a mistake.
+          </span>
+        </summary>
+        <form action={rescheduleAction} className="row" style={{ gap: 10, flexWrap: "wrap", marginTop: 8 }}>
+          <input type="hidden" name="id" value={ep.id} />
+          <label>
+            Day
+            <input type="date" name="publish_day" defaultValue={ep.day} min={today} required />
+          </label>
+          <label>
+            Hour (Gulf)
+            <select name="publish_hour" defaultValue={String(gulfHour(ep.publishAt)).padStart(2, "0")}>
+              {Array.from({ length: 24 }, (_, h) => (
+                <option key={h} value={String(h).padStart(2, "0")}>
+                  {String(h).padStart(2, "0")}:00
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="muted">
+            <input type="checkbox" name="swap" /> Swap days if that day is taken
+          </label>
+          <SubmitButton pending="Moving…">Move</SubmitButton>
+        </form>
+        {live ? <p className="muted">It&apos;s live now: moving it to a later day takes it off until then (viewers who started keep their chat).</p> : null}
+        <form action={deleteEpisodeAction} className="row" style={{ gap: 10, marginTop: 10, flexWrap: "wrap" }}>
+          <input type="hidden" name="id" value={ep.id} />
+          <label className="muted">
+            <input type="checkbox" name="confirm" /> Delete this episode for good (only while nobody has played it)
+          </label>
+          <SubmitButton className="secondary" pending="Deleting…">🗑 Delete</SubmitButton>
+        </form>
+      </details>
 
       {pkg ? (
         <>
