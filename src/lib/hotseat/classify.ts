@@ -96,6 +96,8 @@ export function classify(raw: string, opts: ClassifyOptions): Classified {
     }
   }
   if (FUNNY_EMOJI.test(raw)) add("funny", 2);
+  // Laughter in any spelling: hahah, hehe, lolll, ههههه, خخخخ.
+  if (words.some((w) => /^(a?h+a+){2,}h*$|^(h+e+){2,}h*$|^lo+l+$|^l+m+a+o+$|^ه{3,}$|^خ{3,}$/.test(w))) add("funny", 2);
   if (SAD_EMOJI.test(raw)) add("emotional", 2);
   if (/[?؟]\s*$/.test(raw.trim())) add("question", 1.5);
   // "No" opening a sentence is a strong disagreement, "yes" a strong agreement.

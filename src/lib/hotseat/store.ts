@@ -16,7 +16,8 @@ import { db } from "../supabase";
 import { classify, MIN_CONFIDENCE } from "./classify";
 import { answer, current, newSession, open, readState, type Input, type Msg, type Reply, type SessionState } from "./engine";
 import { cleanSettings, DEFAULT_SETTINGS, HOST_TOOL, hostPrompt, langsOf, mergeReactions, nextStep, OUTLINE_TOOL, outlinePrompt, REACTIONS_TOOL, reactionsPrompt, type EpisodeSettings } from "./generate";
-import { community, type Community } from "./results";
+import { randomBytes } from "node:crypto";
+import { community, compareAnswers, matchLine, shareFacts, type Community, type Match, type ShareFacts } from "./results";
 import { STARTER_EPISODE, STARTER_HOST } from "./starter";
 import { cleanPackage, isReactionKey, REACTION_KEYS, type Lang, type Package, type Verdict } from "./types";
 import { hasErrors, validatePackage, type Issue } from "./validate";
@@ -358,9 +359,73 @@ export type ShowView = {
   progress: number;
   verdict: (Verdict & { shareText: string; nameText: string; descText: string }) | null;
   results: Community | null;
+  /** What the challenge picture shows (once finished). */
+  facts: ShareFacts | null;
+  /** Came through a friend's challenge link: null until finished, then how well the answers match. */
+  challenged: { match: (Match & { line: string }) | null } | null;
+  /** A challenge link from another day's show (we show today's instead). */
+  staleChallenge: boolean;
+  /** Friends who finished this viewer's challenge, best match first. */
+  friends: { same: number; total: number; line: string }[];
 };
 
-function view(ep: Episode & { host: Host | null }, state: SessionState, results: Community | null): ShowView {
+type Extras = Pick<ShowView, "facts" | "challenged" | "staleChallenge" | "friends">;
+const NO_EXTRAS: Extras = { facts: null, challenged: null, staleChallenge: false, friends: [] };
+
+const picksOf = (votes: { stage_id: string; option_id: string }[]) => Object.fromEntries(votes.map((v) => [v.stage_id, v.option_id]));
+
+/** The challenge parts of the view: who challenged this viewer (and the match once done), and how friends did. */
+async function extras(ep: Episode, state: SessionState, viewerId: string, challenge: string | null, res: Community | null): Promise<Extras> {
+  const pkg = ep.published!;
+  const done = state.at === "done";
+  let challenged: Extras["challenged"] = null;
+  if (challenge) {
+    const { data: ch } = await db().from("hs_challenges").select("viewer_id").eq("code", challenge).maybeSingle();
+    if (ch && ch.viewer_id !== viewerId) {
+      let match: Match | null = null;
+      if (done) {
+        const { data: theirs } = await db().from("hs_votes").select("stage_id, option_id").eq("episode_id", ep.id).eq("viewer_id", ch.viewer_id);
+        match = compareAnswers(pkg, state.picks, picksOf(theirs ?? []), state.lang);
+      }
+      challenged = { match: match ? { ...match, line: matchLine(match, state.lang) } : null };
+    }
+  }
+  let friends: Extras["friends"] = [];
+  if (done) {
+    const { data: mine } = await db().from("hs_challenges").select("code").eq("episode_id", ep.id).eq("viewer_id", viewerId).maybeSingle();
+    if (mine) {
+      const { data: players } = await db().from("hs_sessions").select("viewer_id").eq("challenge", mine.code).eq("status", "done").limit(30);
+      const ids = (players ?? []).map((p) => p.viewer_id as string);
+      if (ids.length) {
+        const { data: votes } = await db().from("hs_votes").select("viewer_id, stage_id, option_id").eq("episode_id", ep.id).in("viewer_id", ids);
+        friends = ids
+          .map((id) => compareAnswers(pkg, state.picks, picksOf((votes ?? []).filter((v) => v.viewer_id === id)), state.lang))
+          .map((m) => ({ same: m.same, total: m.total, line: matchLine(m, state.lang) }))
+          .sort((a, b) => b.same / Math.max(b.total, 1) - a.same / Math.max(a.total, 1));
+      }
+    }
+  }
+  return { facts: done ? shareFacts(pkg, res, state.picks, state.lang) : null, challenged, staleChallenge: false, friends };
+}
+
+/** A safe challenge code from the address (or null). */
+export const cleanChallenge = (v: unknown) => (typeof v === "string" && /^[a-z0-9]{6,16}$/.test(v) ? v : null);
+
+/** The viewer's challenge link code for today's show (made on first use; only after finishing). */
+export async function challengeCode(tenantId: string, viewer: SessionViewer): Promise<string | null> {
+  const ep = await liveEpisode(tenantId);
+  if (!ep) return null;
+  const { data: s } = await db().from("hs_sessions").select("status").eq("episode_id", ep.id).eq("viewer_id", viewer.id).maybeSingle();
+  if (s?.status !== "done") return null;
+  const { data: had } = await db().from("hs_challenges").select("code").eq("episode_id", ep.id).eq("viewer_id", viewer.id).maybeSingle();
+  if (had) return had.code as string;
+  const code = randomBytes(8).toString("base64url").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 10).padEnd(8, "x");
+  await db().from("hs_challenges").upsert({ code, tenant_id: tenantId, episode_id: ep.id, viewer_id: viewer.id }, { onConflict: "episode_id,viewer_id", ignoreDuplicates: true });
+  const { data: row } = await db().from("hs_challenges").select("code").eq("episode_id", ep.id).eq("viewer_id", viewer.id).maybeSingle();
+  return (row?.code as string) ?? null;
+}
+
+function view(ep: Episode & { host: Host | null }, state: SessionState, results: Community | null, more: Extras = NO_EXTRAS): ShowView {
   const pkg = ep.published!;
   const c = current(pkg, state);
   const L = (t: { ar?: string; en?: string }) => (state.lang === "ar" ? t.ar || t.en : t.en || t.ar) ?? "";
@@ -376,6 +441,7 @@ function view(ep: Episode & { host: Host | null }, state: SessionState, results:
     progress: c.progress,
     verdict: c.verdict ? { ...c.verdict, shareText: L(c.verdict.share), nameText: L(c.verdict.name), descText: L(c.verdict.description) } : null,
     results,
+    ...more,
   };
 }
 
@@ -386,22 +452,37 @@ async function results(ep: Episode, state: SessionState): Promise<Community | nu
 }
 
 /** Open (or resume) today's show for a viewer. */
-export async function openShow(tenantId: string, viewer: SessionViewer): Promise<ShowView | null> {
+export async function openShow(tenantId: string, viewer: SessionViewer, challengeParam: string | null = null): Promise<ShowView | null> {
   await ensureHotSeatStarter(tenantId);
   const ep = await liveEpisode(tenantId);
   if (!ep?.published) return null;
-  const { data } = await db().from("hs_sessions").select("id, state").eq("episode_id", ep.id).eq("viewer_id", viewer.id).maybeSingle();
+  // A friend's challenge link counts only for the show it was made for (and never your own).
+  let stale = false;
+  let invite: string | null = null;
+  if (challengeParam) {
+    const { data: ch } = await db().from("hs_challenges").select("episode_id, viewer_id").eq("code", challengeParam).maybeSingle();
+    if (ch && ch.episode_id === ep.id && ch.viewer_id !== viewer.id) invite = challengeParam;
+    else if (ch && ch.episode_id !== ep.id) stale = true;
+  }
+  const { data } = await db().from("hs_sessions").select("id, state, challenge").eq("episode_id", ep.id).eq("viewer_id", viewer.id).maybeSingle();
+  let challenge = (data?.challenge as string | null) ?? null;
+  if (data && invite && !challenge) {
+    await db().from("hs_sessions").update({ challenge: invite }).eq("id", data.id).is("challenge", null);
+    challenge = invite;
+  }
   let state: SessionState;
   if (data) {
     state = readState(data.state, viewer.uiLocale);
   } else {
     state = newSession(viewer.uiLocale as Lang);
     open(ep.published, state, `${viewer.id}:${ep.id}`);
-    await db().from("hs_sessions").upsert({ tenant_id: tenantId, episode_id: ep.id, viewer_id: viewer.id, version: ep.version, state, stage: state.at, messages: state.history.length }, { onConflict: "episode_id,viewer_id", ignoreDuplicates: true });
-    await trackEvent({ viewerHmac: viewer.phoneHmac, name: "hotseat_start", props: { episode: ep.id } });
+    await db().from("hs_sessions").upsert({ tenant_id: tenantId, episode_id: ep.id, viewer_id: viewer.id, version: ep.version, state, stage: state.at, messages: state.history.length, ...(invite ? { challenge: invite } : {}) }, { onConflict: "episode_id,viewer_id", ignoreDuplicates: true });
+    challenge = invite;
+    await trackEvent({ viewerHmac: viewer.phoneHmac, name: "hotseat_start", props: { episode: ep.id, ...(invite ? { challenged: true } : {}) } });
   }
   await trackEvent({ viewerHmac: viewer.phoneHmac, name: "hotseat_open", props: { episode: ep.id } });
-  return view(ep, state, await results(ep, state));
+  const res = await results(ep, state);
+  return view(ep, state, res, { ...(await extras(ep, state, viewer.id, challenge, res)), staleChallenge: stale });
 }
 
 /** Optional live-AI check for a typed answer the local classifier can't place (off unless the label turns it on). */
@@ -431,10 +512,15 @@ export async function answerShow(tenantId: string, viewer: SessionViewer, input:
   if (!(await allow(`hotseat:${viewer.id}`, 60, 600))) return { error: "slow_down" };
   const ep = await liveEpisode(tenantId);
   if (!ep?.published) return { error: "no_show" };
-  const { data } = await db().from("hs_sessions").select("id, state").eq("episode_id", ep.id).eq("viewer_id", viewer.id).maybeSingle();
+  const { data } = await db().from("hs_sessions").select("id, state, challenge").eq("episode_id", ep.id).eq("viewer_id", viewer.id).maybeSingle();
+  const challenge = (data?.challenge as string | null) ?? null;
   const state = data ? readState(data.state, viewer.uiLocale) : newSession(viewer.uiLocale as Lang);
   if (!data) open(ep.published, state, `${viewer.id}:${ep.id}`);
-  if (state.at === "done") return view(ep, state, await results(ep, state));
+  const full = async () => {
+    const res = await results(ep, state);
+    return view(ep, state, res, await extras(ep, state, viewer.id, challenge, res));
+  };
+  if (state.at === "done") return full();
   const stageBefore = state.at;
   let payload = input;
   if ("text" in input && (await hsSettings(tenantId)).liveFallback && stageBefore !== "welcome") {
@@ -467,9 +553,9 @@ export async function answerShow(tenantId: string, viewer: SessionViewer, input:
   const last = state.intents.at(-1);
   await trackEvent({ viewerHmac: viewer.phoneHmac, name: "hotseat_answer", props: { episode: ep.id, stage: stageBefore, typed: "text" in input, intent: last?.intent, confidence: last?.confidence } });
   if (t.done) {
-    await trackEvent({ viewerHmac: viewer.phoneHmac, name: "hotseat_done", props: { episode: ep.id, verdict: state.verdict, messages: state.history.length, seconds: Math.round(((state.finishedAt ?? Date.now()) - state.startedAt) / 1000) } });
+    await trackEvent({ viewerHmac: viewer.phoneHmac, name: "hotseat_done", props: { episode: ep.id, verdict: state.verdict, messages: state.history.length, seconds: Math.round(((state.finishedAt ?? Date.now()) - state.startedAt) / 1000), ...(challenge ? { challenged: true } : {}) } });
   }
-  return view(ep, state, await results(ep, state));
+  return full();
 }
 
 // ---------------------------------------------------------------------------

@@ -99,7 +99,7 @@ export const OUTLINE_TOOL = {
     verdicts: { type: "array", items: VERDICT },
     verdictIntro: TXTS,
     closing: TXTS,
-    fallbacks: obj({ lowConfidence: TXTS, question: TXTS, inappropriate: TXTS, refuse: TXTS }),
+    fallbacks: obj({ lowConfidence: TXTS, question: TXTS, inappropriate: TXTS, refuse: TXTS, offTopic: TXTS }),
   }),
 };
 
@@ -126,7 +126,7 @@ export function outlinePrompt(o: { hostName: string; bible: unknown; synopsis: s
     "- poll: true for questions worth showing in the community results.",
     `- verdicts: 4–6 playful archetypes (e.g. "The Ice Queen – no second chances"), each reachable through points. share is a short social line like "I got The Human Therapist 🛋️ on the Hot Seat. What did you get?". Entertaining, never a psychological assessment.`,
     "- verdictIntro, closing: 1–2 variations each; closing teases tomorrow.",
-    "- fallbacks: generic but in-character lines for answers the app can't understand (lowConfidence, 4), questions to the host (2), inappropriate answers (2, polite), refusing to answer (2).",
+    "- fallbacks: generic but in-character lines for answers the app can't understand (lowConfidence, 4), questions to the host (2), inappropriate answers (2, polite), refusing to answer (2), offTopic (3): teasing lines that pull the viewer back when they type something that doesn't answer (\"yalla\", \"haha\", random words) — the app adds the question after them, so don't repeat it.",
     "Keep every message short like a chat bubble (1–3 sentences). Emojis welcome but not in every line.",
     "Never: sexual content, hate, politics, religion, real private people, self-harm, medical/legal/financial advice, insults about groups.",
     langLine(s.language),

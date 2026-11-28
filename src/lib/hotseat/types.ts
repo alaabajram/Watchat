@@ -27,7 +27,8 @@ export type Stage = {
   keywords: Partial<Record<ReactionKey, string[]>>;
 };
 export type Verdict = { id: string; emoji: string; name: T; description: T; commentary: T; share: T };
-export type Fallbacks = { lowConfidence: T[]; question: T[]; inappropriate: T[]; refuse: T[] };
+/** offTopic: the host pulls a viewer back to the question when a typed answer doesn't answer it (optional; built-in lines otherwise). */
+export type Fallbacks = { lowConfidence: T[]; question: T[]; inappropriate: T[]; refuse: T[]; offTopic?: T[] };
 export type Package = {
   title: T;
   topic: T;
@@ -150,7 +151,7 @@ export function cleanPackage(v: unknown): Package {
       .slice(0, 8),
     verdictIntro: tList(o.verdictIntro, 4),
     closing: tList(o.closing, 4),
-    fallbacks: { lowConfidence: tList(fb.lowConfidence, 8), question: tList(fb.question, 6), inappropriate: tList(fb.inappropriate, 6), refuse: tList(fb.refuse, 6) },
+    fallbacks: { lowConfidence: tList(fb.lowConfidence, 8), question: tList(fb.question, 6), inappropriate: tList(fb.inappropriate, 6), refuse: tList(fb.refuse, 6), ...(tList(fb.offTopic, 6).length ? { offTopic: tList(fb.offTopic, 6) } : {}) },
   };
 }
 

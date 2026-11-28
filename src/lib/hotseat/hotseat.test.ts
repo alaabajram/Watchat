@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { classify, MIN_CONFIDENCE, normalize } from "./classify";
-import { answer, computeVerdict, current, newSession, open, pathLength, readState } from "./engine";
+import { answer, computeVerdict, current, matchOption, newSession, open, pathLength, readState } from "./engine";
 import { community } from "./results";
 import { STARTER_EPISODE } from "./starter";
 import { cleanPackage } from "./types";
@@ -86,13 +86,20 @@ describe("show runner", () => {
     answer(pkg, s, { text: "على حسب شو كانوا يحكوا" }, "x");
     expect(s.at).toBe("dep");
     expect(s.picks.main).toBe("depends");
-    answer(pkg, s, { text: "زرافة طائرة" }, "x"); // nonsense → low confidence → generic, still moves on
+    // Nonsense → the host pulls them back to the question (twice), then accepts it so nobody gets stuck.
+    const n1 = answer(pkg, s, { text: "زرافة طائرة" }, "x");
+    expect(s.at).toBe("dep");
+    expect(n1.replies.length).toBeGreaterThan(0);
+    expect(n1.messages.length).toBe(2);
+    answer(pkg, s, { text: "ههههههه" }, "x");
+    expect(s.at).toBe("dep");
+    answer(pkg, s, { text: "زرافة طائرة" }, "x");
     expect(s.at).toBe("twist");
     expect(s.intents.at(-1)!.confidence).toBeLessThan(MIN_CONFIDENCE);
     const t = answer(pkg, s, { text: "التنين" }, "x");
     expect(t.done).toBe(true);
     expect(s.picks.twist).toBe("both");
-    expect(s.free).toBe(4);
+    expect(s.free).toBe(6);
   });
 
   it("inappropriate text gets one warning, then moves on (no loops)", () => {
@@ -207,5 +214,68 @@ describe("hot seat room card", () => {
   });
   it("works for a room without a round today", () => {
     expect((withShow({ ...room, round: null as unknown }, card).round as unknown as { promptAr: string }).promptAr).toBe("غني وسخيف؟");
+  });
+});
+
+describe("staying on topic", () => {
+  const pkg = cleanPackage(STARTER_EPISODE);
+  it("reads laughter in any spelling", () => {
+    expect(classify("hahah", { lang: "en" }).intent).toBe("funny");
+    expect(classify("hehehe", { lang: "en" }).intent).toBe("funny");
+    expect(classify("lolll", { lang: "en" }).intent).toBe("funny");
+  });
+  it("pulls 'yalla' / 'hahah' back to the question with the buttons, in the viewer's language", () => {
+    const s = newSession("en");
+    open(pkg, s, "q");
+    answer(pkg, s, { option: "go" }, "q");
+    const at = s.at;
+    const t = answer(pkg, s, { text: "yalla" }, "q");
+    expect(s.at).toBe(at);
+    expect(t.replies.length).toBeGreaterThan(0);
+    expect(t.messages.at(-1)).toBeTruthy();
+    expect(Object.keys(s.scores).length).toBe(0);
+    answer(pkg, s, { text: "hahah" }, "q");
+    expect(s.at).toBe(at);
+    expect(s.nudges?.[at]).toBe(2);
+  });
+  it("a typed answer naming a button counts as that button", () => {
+    const stage = pkg.stages[0];
+    const o = stage.options[0];
+    const word = (o.label.en ?? "").split(" ").find((w) => w.length >= 4 && !stage.options.slice(1).some((x) => (x.label.en ?? "").toLowerCase().includes(w.toLowerCase())));
+    if (!word) return;
+    expect(matchOption(stage, `well, ${word.toLowerCase()} I guess`)?.id).toBe(o.id);
+    expect(matchOption(stage, "zzz")).toBeNull();
+  });
+});
+
+import { compareAnswers, matchLine, shareFacts } from "./results";
+
+describe("challenge a friend", () => {
+  const pkg = cleanPackage(STARTER_EPISODE);
+  const polls = pkg.stages.filter((s) => s.poll);
+  const a = Object.fromEntries(polls.map((s) => [s.id, s.options[0].id]));
+  const b = Object.fromEntries(polls.map((s, i) => [s.id, s.options[i === 0 ? 0 : 1]?.id ?? s.options[0].id]));
+  it("compares only questions both answered", () => {
+    const m = compareAnswers(pkg, a, b, "en");
+    expect(m.total).toBe(polls.length);
+    expect(m.same).toBeGreaterThanOrEqual(1);
+    expect(compareAnswers(pkg, a, {}, "en").total).toBe(0);
+    expect(compareAnswers(pkg, a, a, "en").same).toBe(polls.length);
+  });
+  it("reads the score", () => {
+    expect(matchLine({ same: 3, total: 3 }, "en")).toContain("Twins");
+    expect(matchLine({ same: 0, total: 3 }, "en")).toContain("opposites");
+    expect(matchLine({ same: 0, total: 0 }, "ar")).toBeTruthy();
+  });
+  it("only quotes the crowd once five people answered", () => {
+    const main = pkg.stages[0];
+    const votes = (n: number) => Array.from({ length: n }, (_, i) => ({ stage_id: main.id, option_id: main.options[i % 2].id, viewer_id: `v${i}` }));
+    const few = shareFacts(pkg, community(pkg, votes(3), a, "en"), a, "en");
+    expect(few.samePct).toBeNull();
+    expect(few.bars).toEqual([]);
+    expect(few.answer).toBeTruthy();
+    const many = shareFacts(pkg, community(pkg, votes(10), a, "en"), a, "en");
+    expect(many.samePct).toBe(50);
+    expect(many.bars.some((x) => x.mine)).toBe(true);
   });
 });
