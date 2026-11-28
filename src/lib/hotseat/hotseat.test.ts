@@ -187,3 +187,25 @@ describe("show creator pipeline", () => {
     expect(strict(REACTIONS_TOOL.input_schema)).toBe(true);
   });
 });
+
+import { withShow } from "./card";
+
+describe("hot seat room card", () => {
+  const room = { mechanic: "hot_seat", image: "room.jpg", round: { promptAr: "قديم", promptEn: "Old", options: [] }, answered: false, players: 3 };
+  const card = { image: "banner.jpg", titleAr: "غني وسخيف؟", titleEn: "Rich and silly?", players: 12, answered: true };
+  it("shows the live episode's banner, title, players and answered", () => {
+    const r = withShow(room, card);
+    expect(r.image).toBe("banner.jpg");
+    expect((r.round as unknown as { promptEn: string }).promptEn).toBe("Rich and silly?");
+    expect(r.players).toBe(12);
+    expect(r.answered).toBe(true);
+  });
+  it("keeps the room picture when the episode has none, and leaves other rooms alone", () => {
+    expect(withShow(room, { ...card, image: null }).image).toBe("room.jpg");
+    expect(withShow({ ...room, mechanic: "poll" }, card)).toEqual({ ...room, mechanic: "poll" });
+    expect(withShow(room, null)).toBe(room);
+  });
+  it("works for a room without a round today", () => {
+    expect((withShow({ ...room, round: null as unknown }, card).round as unknown as { promptAr: string }).promptAr).toBe("غني وسخيف؟");
+  });
+});

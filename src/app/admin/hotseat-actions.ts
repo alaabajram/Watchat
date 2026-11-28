@@ -176,3 +176,16 @@ export async function unpublishAction(fd: FormData) {
   revalidatePath("/hotseat");
   done(`${BASE}/${id}`, "Taken off the schedule (viewers who started keep their conversation).");
 }
+
+/** The episode's banner for the Home / Rooms card. Takes effect at once (no re-approval), also on a live episode. */
+export async function bannerAction(fd: FormData) {
+  const admin = await requireAdmin("play");
+  const id = uuid(fd, "id");
+  if (!id) done(BASE, "Episode not found.", "err");
+  const { error } = await db().from("hs_episodes").update({ banner_path: cleanPath(str(fd, "banner_path", 300)) }).eq("id", id).eq("tenant_id", admin.tenantId);
+  if (error) done(`${BASE}/${id}`, "Couldn't save the banner (is the hot_seat_banner migration applied?).", "err");
+  await audit(admin, "hotseat.banner_saved", "hs_episode", id, {});
+  revalidatePath("/");
+  revalidatePath("/rooms");
+  done(`${BASE}/${id}`, "Banner saved. The Home and Rooms cards use it while this episode is live.");
+}

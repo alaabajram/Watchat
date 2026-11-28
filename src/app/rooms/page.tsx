@@ -12,7 +12,7 @@ import { groupKey } from "@/lib/people/card";
 import { compact, homeLayout, type L } from "@/lib/play/home";
 import { ensureStarter, homeContent, liveRooms, playSettings, weeklyScore, type RoomCard } from "@/lib/play/store";
 import { CROWD_WORD, DEFAULT_CTA, secondsToNextRound } from "@/lib/rooms/display";
-import { liveEpisode } from "@/lib/hotseat/store";
+import { liveShowCard, withShow } from "@/lib/hotseat/store";
 import { getSessionViewer } from "@/lib/session";
 import { currentTenantId } from "@/lib/supabase";
 import { getBalance } from "@/lib/wallet";
@@ -62,7 +62,7 @@ export default async function RoomsPage({ searchParams }: { searchParams: Promis
   const u = UI[locale];
   const T = (x: L) => (ar ? x.ar || x.en : x.en || x.ar);
   const R = (a: string, e: string) => (ar ? a || e : e || a);
-  const [balance, rooms, score, content, settings] = await Promise.all([
+  const [balance, roomList, score, content, settings] = await Promise.all([
     getBalance(viewer.id),
     liveRooms(tenantId, viewer.id),
     weeklyScore(tenantId, viewer.id),
@@ -70,7 +70,9 @@ export default async function RoomsPage({ searchParams }: { searchParams: Promis
     playSettings(tenantId),
   ]);
   const page = content.roomsPage;
-  const show = await liveEpisode(tenantId);
+  const show = await liveShowCard(tenantId, viewer?.id ?? null);
+  // The hot seat card shows the live episode itself: its banner, title, players and whether you finished it.
+  const rooms = roomList.map((r) => withShow(r, show));
   // Hot seat rooms open today's Daily Hot Seat chat show when one is live.
   const href = (r: RoomCard) => (show && r.mechanic === "hot_seat" ? "/hotseat" : `/rooms/${r.slug}`);
 
