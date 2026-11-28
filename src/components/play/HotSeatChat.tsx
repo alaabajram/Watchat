@@ -13,7 +13,7 @@ import { ShareLink } from "./ShareLink";
 
 const UI = {
   ar: {
-    ai: "مقدّمة ذكاء اصطناعي",
+    online: "متصلة الآن",
     type: "اكتب جوابك…",
     send: "أرسل",
     typing: "تكتب…",
@@ -33,7 +33,7 @@ const UI = {
     firstVoter: "إنت أول واحد جاوب اليوم! ارجع بعدين تشوف رأي الناس.",
   },
   en: {
-    ai: "AI host",
+    online: "Online",
     type: "Type your answer…",
     send: "Send",
     typing: "typing…",
@@ -119,12 +119,13 @@ export function HotSeatChat({ initial, locale }: { initial: ShowView; locale: "a
   return (
     <div className="hs">
       <header className="hs-head">
-        <span className="hs-avatar">{show.hostImage ? <img src={show.hostImage} alt="" /> : <span aria-hidden="true">🔥</span>}</span>
+        <span className="hs-avatar-wrap">
+          <span className="hs-avatar">{show.hostImage ? <img src={show.hostImage} alt="" /> : <span aria-hidden="true">🔥</span>}</span>
+          <span className="hs-dot" aria-hidden="true" />
+        </span>
         <span style={{ flex: 1, minWidth: 0 }}>
           <b>{show.hostName}</b>
-          <small>
-            {u.ai} · {show.title}
-          </small>
+          <small className={typing ? "hs-status hs-status-typing" : "hs-status"}>{typing ? u.typing : u.online}</small>
         </span>
       </header>
       <div className="hs-progress" role="progressbar" aria-valuenow={Math.round(show.progress * 100)} aria-valuemin={0} aria-valuemax={100}>
