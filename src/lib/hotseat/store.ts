@@ -181,23 +181,30 @@ async function recentTopics(tenantId: string, before: string): Promise<string[]>
  * Run the next missing generation step for an episode (outline, then one response library per question).
  * Claims the episode first so two runs never work on it at once (a claim older than 10 minutes is taken over).
  */
-export async function generateStep(tenantId: string, episodeId: string, adminId: string | null): Promise<{ done: boolean; step?: string; error?: string }> {
-  const ep = await episode(episodeId, tenantId);
-  if (!ep) return { done: true, error: "Episode not found." };
-  if (ep.status === "approved" || ep.status === "archived") return { done: true };
+export async function generateStep(tenantId: string, episodeId: string, adminId: string | null): Promise<{ done: boolean; step?: string; error?: string; busy?: boolean }> {
+  const first = await episode(episodeId, tenantId);
+  if (!first) return { done: true, error: "Episode not found." };
+  if (first.status === "approved" || first.status === "archived") return { done: true };
+  if (!nextStep(first.draft)) {
+    await finishDraft(first);
+    return { done: true };
+  }
+  // Claim the episode so only one writer works on it at a time (a claim older than 10 minutes can be taken over).
+  const staleBefore = new Date(Date.now() - 10 * 60_000).toISOString();
+  const { data: claimed } = await db()
+    .from("hs_episodes")
+    .update({ status: "generating", gen_started_at: new Date().toISOString(), gen_error: null })
+    .eq("id", first.id)
+    .or(`status.neq.generating,gen_started_at.lt.${staleBefore},gen_started_at.is.null`)
+    .select("id");
+  if (!claimed?.length) return { done: false, busy: true };
+  // Re-read after claiming: another writer may have just finished a part, and we must build on its work.
+  const ep = (await episode(episodeId, tenantId))!;
   const step = nextStep(ep.draft);
   if (!step) {
     await finishDraft(ep);
     return { done: true };
   }
-  const staleBefore = new Date(Date.now() - 10 * 60_000).toISOString();
-  const { data: claimed } = await db()
-    .from("hs_episodes")
-    .update({ status: "generating", gen_started_at: new Date().toISOString(), gen_error: null })
-    .eq("id", ep.id)
-    .or(`status.neq.generating,gen_started_at.lt.${staleBefore},gen_started_at.is.null`)
-    .select("id");
-  if (!claimed?.length) return { done: false, error: "Already generating — try again in a moment." };
 
   const h = await host(ep.hostId);
   const account = await aiAccount(tenantId);
@@ -265,16 +272,20 @@ async function finishDraft(ep: Episode) {
 }
 
 /** Keep generating until the draft is complete or the time budget runs out. */
-export async function generateEpisode(tenantId: string, episodeId: string, adminId: string | null, budgetMs = 110_000): Promise<{ steps: number; error?: string; done: boolean }> {
+export async function generateEpisode(tenantId: string, episodeId: string, adminId: string | null, budgetMs = 110_000): Promise<{ steps: number; error?: string; done: boolean; busy?: boolean }> {
   const until = Date.now() + budgetMs;
   let steps = 0;
   while (Date.now() < until) {
     const r = await generateStep(tenantId, episodeId, adminId);
+    if (r.busy) return { steps, done: false, busy: true };
     steps += 1;
     if (r.error || r.done) return { steps, error: r.error, done: r.done && !r.error };
   }
   return { steps, done: false };
 }
+
+/** Is a writer working on this episode right now (claimed within the last 10 minutes)? */
+export const isWriting = (ep: Pick<Episode, "status" | "genStartedAt">) => ep.status === "generating" && Boolean(ep.genStartedAt) && Date.now() - Date.parse(ep.genStartedAt!) < 10 * 60_000;
 
 /** Regenerate one question's response library (or the whole outline with stageId "outline"). */
 export async function regenerate(tenantId: string, episodeId: string, adminId: string, part: string): Promise<{ error?: string }> {
@@ -516,6 +527,7 @@ export async function runHotSeatCron(tenantId: string, budgetMs = 60_000): Promi
   for (const e of todo ?? []) {
     while (Date.now() < until) {
       const r = await generateStep(tenantId, e.id as string, null);
+      if (r.busy) break;
       steps += 1;
       if (r.done || r.error) break;
     }

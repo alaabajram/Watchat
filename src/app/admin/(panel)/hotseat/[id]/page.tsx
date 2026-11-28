@@ -4,18 +4,20 @@
 
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { AutoRefresh } from "@/components/admin/AutoRefresh";
 import { Flash } from "@/components/admin/Flash";
+import { SubmitButton } from "@/components/admin/SubmitButton";
 import { HotSeatPreview } from "@/components/admin/HotSeatPreview";
 import { requireAdmin } from "@/lib/admin/auth";
 import { costEstimate, langsOf, nextStep } from "@/lib/hotseat/generate";
-import { episode, episodeStats } from "@/lib/hotseat/store";
+import { episode, episodeStats, isWriting } from "@/lib/hotseat/store";
 import { pickLang, REACTION_KEYS } from "@/lib/hotseat/types";
 import { approveAction, generateAction, regenerateAction, saveDraftAction, unpublishAction } from "../../../hotseat-actions";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
-export default async function AdminHotSeatEpisode({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; err?: string }> }) {
+export default async function AdminHotSeatEpisode({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; err?: string; writing?: string }> }) {
   const admin = await requireAdmin("play");
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
@@ -31,6 +33,10 @@ export default async function AdminHotSeatEpisode({ params, searchParams }: { pa
   const live = ep.status === "approved" && Date.parse(ep.publishAt) <= Date.now();
   const publishLocal = new Date(ep.publishAt).toLocaleString("en-GB", { timeZone: "Asia/Dubai" });
   const changed = ep.status === "approved" && JSON.stringify(ep.draft) !== JSON.stringify(ep.published);
+  const writing = isWriting(ep);
+  // Keep refreshing while Claude writes (and briefly after a start, until the writer has claimed the episode).
+  const watch = writing || (sp.writing === "1" && Boolean(step) && !ep.genError);
+  const left = pkg ? pkg.stages.filter((s) => !Object.values(s.reactions).some((r) => r && r.length)).length : null;
 
   return (
     <>
@@ -47,12 +53,18 @@ export default async function AdminHotSeatEpisode({ params, searchParams }: { pa
         {ep.aiInputTokens ? ` · AI ${ep.aiInputTokens.toLocaleString()} in / ${ep.aiOutputTokens.toLocaleString()} out tokens ≈ $${costEstimate(ep.aiModel ?? "", ep.aiInputTokens, ep.aiOutputTokens).toFixed(3)}` : ""}
       </p>
       {ep.genError ? <p style={{ color: "#c0392b" }}>Last generation error: {ep.genError}</p> : null}
+      {watch ? <AutoRefresh /> : null}
+      {writing ? (
+        <p className="card" style={{ background: "#eafaf2" }}>
+          ✍️ <b>Claude is writing</b> {pkg ? `— ${left} question${left === 1 ? "" : "s"} left to write` : "the outline"}. You can keep using this page; it updates by itself.
+        </p>
+      ) : null}
 
       <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
-        {step ? (
+        {step && !writing ? (
           <form action={generateAction}>
             <input type="hidden" name="id" value={ep.id} />
-            <button type="submit">✨ {pkg ? "Continue writing" : "Write this episode with Claude"}</button>
+            <SubmitButton pending="Starting…">✨ {pkg ? "Continue writing" : "Write this episode with Claude"}</SubmitButton>
           </form>
         ) : null}
         {pkg && ep.status !== "approved" ? (
@@ -72,6 +84,7 @@ export default async function AdminHotSeatEpisode({ params, searchParams }: { pa
             <button type="submit" disabled={errors.length > 0 || Boolean(step)}>
               Approve &amp; schedule
             </button>
+            {step ? <span className="muted">{writing ? "Approve once Claude finishes." : `Finish writing first (${left ?? "all"} question${left === 1 ? "" : "s"} left).`}</span> : errors.length ? <span className="muted">Fix the errors first.</span> : null}
           </form>
         ) : null}
         {ep.status === "approved" ? (
@@ -162,9 +175,7 @@ export default async function AdminHotSeatEpisode({ params, searchParams }: { pa
                     <form action={regenerateAction}>
                       <input type="hidden" name="id" value={ep.id} />
                       <input type="hidden" name="part" value={s.id} />
-                      <button type="submit" className="secondary" style={{ padding: "4px 8px" }}>
-                        ✨ Rewrite responses
-                      </button>
+                      <SubmitButton className="secondary" pending="Starting…">✨ Rewrite responses</SubmitButton>
                     </form>
                   </td>
                 </tr>
@@ -177,7 +188,7 @@ export default async function AdminHotSeatEpisode({ params, searchParams }: { pa
           <form action={regenerateAction}>
             <input type="hidden" name="id" value={ep.id} />
             <input type="hidden" name="part" value="outline" />
-            <button type="submit" className="secondary">✨ Rewrite the whole episode</button>
+            <SubmitButton className="secondary" pending="Starting…">✨ Rewrite the whole episode</SubmitButton>
           </form>
 
           <h2>Edit the package</h2>
