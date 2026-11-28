@@ -4,10 +4,11 @@
 // (create per day, generate with Claude in resumable steps, edit, regenerate a part, approve and schedule).
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { audit, requireAdmin } from "@/lib/admin/auth";
 import { bool, done, int, str, uuid } from "@/lib/admin/forms";
 import { cleanSettings } from "@/lib/hotseat/generate";
-import { approveEpisode, buildHostBible, ensureEpisode, generateEpisode, publishAt, regenerate, saveDraft } from "@/lib/hotseat/store";
+import { approveEpisode, buildHostBible, ensureEpisode, episode, generateEpisode, isWriting, publishAt, regenerate, saveDraft } from "@/lib/hotseat/store";
 import { cleanPath } from "@/lib/play/home";
 import { db } from "@/lib/supabase";
 
@@ -111,11 +112,16 @@ export async function generateAction(fd: FormData) {
   const admin = await requireAdmin("play");
   const id = uuid(fd, "id");
   if (!id) done(BASE, "Episode not found.", "err");
+  const ep = await episode(id, admin.tenantId);
+  if (!ep) done(BASE, "Episode not found.", "err");
+  if (isWriting(ep)) done(`${BASE}/${id}`, "Claude is already writing this episode — the page updates by itself.");
   await db().from("hs_episodes").update({ gen_error: null }).eq("id", id).eq("tenant_id", admin.tenantId);
-  const r = await generateEpisode(admin.tenantId, id, admin.id);
-  await audit(admin, "hotseat.generated", "hs_episode", id, { steps: r.steps, done: r.done });
-  revalidatePath(`${BASE}/${id}`);
-  done(`${BASE}/${id}`, r.error ? `AI: ${r.error}` : r.done ? "Episode written. Check the report and the preview, then approve." : "Still writing — press Continue to finish the remaining parts.", r.error ? "err" : "ok");
+  // Write in the background so the page stays usable; it refreshes itself while Claude works.
+  after(async () => {
+    await generateEpisode(admin.tenantId, id, admin.id, 130_000);
+  });
+  await audit(admin, "hotseat.generate_started", "hs_episode", id, {});
+  done(`${BASE}/${id}?writing=1`, "Claude is writing — this takes a few minutes. The page updates by itself.");
 }
 
 export async function regenerateAction(fd: FormData) {
@@ -123,9 +129,13 @@ export async function regenerateAction(fd: FormData) {
   const id = uuid(fd, "id");
   const part = str(fd, "part", 40);
   if (!id || !part) done(BASE, "Pick what to regenerate.", "err");
-  const r = await regenerate(admin.tenantId, id, admin.id, part);
+  const ep = await episode(id, admin.tenantId);
+  if (ep && isWriting(ep)) done(`${BASE}/${id}`, "Claude is still writing — wait until it finishes.", "err");
+  after(async () => {
+    await regenerate(admin.tenantId, id, admin.id, part);
+  });
   await audit(admin, "hotseat.regenerated", "hs_episode", id, { part });
-  done(`${BASE}/${id}`, r.error ? `AI: ${r.error}` : part === "outline" ? "Whole episode rewritten." : `Responses for “${part}” rewritten.`, r.error ? "err" : "ok");
+  done(`${BASE}/${id}?writing=1`, part === "outline" ? "Rewriting the whole episode — the page updates by itself." : `Rewriting the responses for “${part}” — the page updates by itself.`);
 }
 
 export async function saveDraftAction(fd: FormData) {
