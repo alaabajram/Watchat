@@ -99,7 +99,7 @@ export async function buildHostBible(tenantId: string, adminId: string, hostId: 
   const account = await aiAccount(tenantId);
   if (!account.ok) return { ok: false, error: account.reason };
   try {
-    const r = await callTool({ apiKey: account.apiKey, model: account.model, system: hostPrompt(h.synopsis, h.nameEn || h.nameAr, h.language), turns: [{ role: "user", content: "Write the character bible." }], tool: HOST_TOOL, maxTokens: 4000 });
+    const r = await callTool({ apiKey: account.apiKey, model: account.model, system: hostPrompt(h.synopsis, h.nameEn || h.nameAr, h.language), turns: [{ role: "user", content: "Write the character bible." }], tool: HOST_TOOL, maxTokens: 4000, strict: false });
     await logAiUsage({ tenantId, adminId, purpose: "hotseat", model: account.model, inputTokens: r.inputTokens, outputTokens: r.outputTokens, ok: true });
     await db().from("hs_hosts").update({ bible: r.input as Record<string, unknown>, updated_at: new Date().toISOString() }).eq("id", hostId);
     return { ok: true };
@@ -217,6 +217,8 @@ export async function generateStep(tenantId: string, episodeId: string, adminId:
         turns: [{ role: "user", content: `Write the episode outline for ${ep.day}.` }],
         tool: OUTLINE_TOOL,
         maxTokens: 9000,
+        strict: false,
+        timeoutMs: 170_000,
       });
       input = r.inputTokens;
       output = r.outputTokens;
@@ -230,6 +232,8 @@ export async function generateStep(tenantId: string, episodeId: string, adminId:
         turns: [{ role: "user", content: `Write the response library for stage ${step.stageId}.` }],
         tool: REACTIONS_TOOL,
         maxTokens: 9000,
+        strict: false,
+        timeoutMs: 170_000,
       });
       input = r.inputTokens;
       output = r.outputTokens;
@@ -261,7 +265,7 @@ async function finishDraft(ep: Episode) {
 }
 
 /** Keep generating until the draft is complete or the time budget runs out. */
-export async function generateEpisode(tenantId: string, episodeId: string, adminId: string | null, budgetMs = 240_000): Promise<{ steps: number; error?: string; done: boolean }> {
+export async function generateEpisode(tenantId: string, episodeId: string, adminId: string | null, budgetMs = 110_000): Promise<{ steps: number; error?: string; done: boolean }> {
   const until = Date.now() + budgetMs;
   let steps = 0;
   while (Date.now() < until) {
@@ -489,7 +493,7 @@ export async function episodeStats(ep: Episode): Promise<EpisodeStats> {
 // Scheduler (from the 15-minute cron)
 // ---------------------------------------------------------------------------
 
-export async function runHotSeatCron(tenantId: string, budgetMs = 120_000): Promise<Record<string, unknown>> {
+export async function runHotSeatCron(tenantId: string, budgetMs = 60_000): Promise<Record<string, unknown>> {
   await ensureHotSeatStarter(tenantId);
   const s = await hsSettings(tenantId);
   if (!s.autoGenerate) return { auto: "off" };

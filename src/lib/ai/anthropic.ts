@@ -41,6 +41,8 @@ async function request(opts: {
   turns: ChatTurn[];
   tool: Tool;
   maxTokens: number;
+  strict: boolean;
+  timeoutMs?: number;
 }) {
   let res: Response;
   try {
@@ -52,10 +54,10 @@ async function request(opts: {
         max_tokens: opts.maxTokens,
         system: `${opts.system}\n\nAlways answer by calling the ${opts.tool.name} tool exactly once. Do not reply in plain text.`,
         messages: opts.turns,
-        tools: [{ ...opts.tool, strict: true }],
+        tools: [opts.strict ? { ...opts.tool, strict: true } : opts.tool],
         tool_choice: { type: "auto" },
       }),
-      signal: AbortSignal.timeout(110_000),
+      signal: AbortSignal.timeout(opts.timeoutMs ?? 110_000),
     });
   } catch (e) {
     throw new AiError(e instanceof Error && e.name === "TimeoutError" ? "The AI took too long. Try a shorter request." : "Couldn't reach the AI service.");
@@ -80,8 +82,13 @@ export async function callTool(opts: {
   turns: ChatTurn[];
   tool: Tool;
   maxTokens?: number;
+  /** Strict schema checking (default on). Big nested schemas can exceed the API's grammar limit; then it's
+   *  switched off automatically and the answer is cleaned by our own sanitizers instead. */
+  strict?: boolean;
+  /** Per request (default 110 s). Long writing jobs can allow more, within the route's time limit. */
+  timeoutMs?: number;
 }): Promise<ToolResult> {
-  const base = { ...opts, maxTokens: opts.maxTokens ?? 16000 };
+  const base = { ...opts, maxTokens: opts.maxTokens ?? 16000, strict: opts.strict ?? true };
   let inputTokens = 0;
   let outputTokens = 0;
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -89,7 +96,16 @@ export async function callTool(opts: {
       attempt === 0
         ? opts.turns
         : [...opts.turns.slice(0, -1), { role: "user" as const, content: `${opts.turns.at(-1)!.content}\n\nReply only by calling the ${opts.tool.name} tool.` }];
-    const r = await request({ ...base, turns });
+    let r;
+    try {
+      r = await request({ ...base, turns });
+    } catch (e) {
+      // "The compiled grammar is too large": retry once without strict mode.
+      if (base.strict && e instanceof AiError && e.status === 400 && /grammar|schema.*(large|complex)/i.test(e.message)) {
+        base.strict = false;
+        r = await request({ ...base, turns });
+      } else throw e;
+    }
     inputTokens += r.inputTokens;
     outputTokens += r.outputTokens;
     if (r.block) return { input: r.block.input, inputTokens, outputTokens };
