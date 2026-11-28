@@ -5,6 +5,7 @@
 // picked by them and locked on the server first; this component never knows a card before it is picked.
 
 /* eslint-disable @next/next/no-img-element */
+import { CutIcon, ShuffleIcon } from "./DeckIcons";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SPREADS, type Position, type SpreadId } from "@/lib/tarot/engine";
@@ -797,10 +798,10 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
             <p className="tr-focus">{u.focus}</p>
             <div className="tr-actions">
               <button type="button" className="tr-act" onClick={doShuffle} disabled={!view.canShuffle || busy}>
-                ⟲ {u.shuffle}
+                <ShuffleIcon key={shuffling} active={shuffling > 0} /> {u.shuffle}
               </button>
-              <button type="button" className="tr-act" onClick={() => setCutting((c) => !c)} disabled={!view.canShuffle || busy}>
-                ✂ {u.cut}
+              <button type="button" className={`tr-act${cutting ? " tr-act-on" : ""}`} onClick={() => setCutting((c) => !c)} disabled={!view.canShuffle || busy} aria-pressed={cutting}>
+                <CutIcon active={cutting} /> {u.cut}
               </button>
             </div>
             {cutting ? (
