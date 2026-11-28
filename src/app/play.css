@@ -365,3 +365,16 @@ button.hr-chip[aria-pressed="true"] { border-color: var(--hm-green); color: var(
 .nb-key .nb-dot { top: -4px; inset-inline-end: -4px; background: #3dffa0; border-color: #0d0b12; box-shadow: 0 0 8px rgba(61, 255, 160, 0.7); }
 .hm .wc-nav.nb a[aria-current="page"] { color: #3dffa0; }
 @media (max-width: 360px) { .nb-tile span { font-size: 9.5px; letter-spacing: 0.04em; } .wc-nav.nb ul { gap: 5px; } }
+
+/* Hot Seat challenge */
+.hs-invite { padding: 12px 14px; font-size: 14px; font-weight: 700; border-color: rgba(43, 217, 107, 0.55); color: #c9f7da; }
+.hs-challenge { display: grid; gap: 6px; justify-items: center; margin-top: 6px; }
+.hs-challenge-btn { width: 100%; justify-content: center; font-size: 17px; padding: 14px 18px; background: linear-gradient(90deg, #ff4b3e, #ff8a3d); color: #fff; border: 0; border-radius: 16px; font-weight: 900; box-shadow: 0 0 20px rgba(255, 75, 62, 0.45); cursor: pointer; }
+.hs-challenge-btn:disabled { opacity: 0.7; }
+.hs-vs { display: grid; gap: 8px; padding: 16px; border-color: rgba(43, 217, 107, 0.55); }
+.hs-vs-score { margin: 0; font-size: 15px; }
+.hs-vs-score b { font-size: 26px; color: #2bd96b; margin-inline-end: 6px; }
+.hs-vs-row { display: grid; gap: 2px; padding: 8px 10px; border-radius: 12px; background: #1b1722; font-size: 13px; border-inline-start: 3px solid #ff4b3e; }
+.hs-vs-row.hs-vs-same { border-inline-start-color: #2bd96b; }
+.hs-vs-row small { color: var(--wc-muted); }
+.hs-vs-friend { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; padding: 6px 0; border-bottom: 1px solid #ffffff14; }

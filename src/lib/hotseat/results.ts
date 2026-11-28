@@ -76,3 +76,46 @@ export function community(pkg: Package, votes: VoteRow[], mine: Record<string, s
   }
   return { total, agree, disagree, unsure, questions, popular, controversial };
 }
+
+/** "How well do you match me?": the poll questions both answered, and which answers were the same. */
+export type Match = { same: number; total: number; rows: { question: string; mine: string; theirs: string; same: boolean }[] };
+
+export function compareAnswers(pkg: Package, mine: Record<string, string>, theirs: Record<string, string>, lang: Lang): Match {
+  const rows = pkg.stages
+    .filter((s) => s.poll && mine[s.id] && theirs[s.id])
+    .map((s) => {
+      const label = (id: string) => pickLang(s.options.find((o) => o.id === id)?.label, lang);
+      return { question: pickLang(s.ask[0], lang), mine: label(mine[s.id]), theirs: label(theirs[s.id]), same: mine[s.id] === theirs[s.id] };
+    });
+  return { same: rows.filter((r) => r.same).length, total: rows.length, rows };
+}
+
+/** A one-line read of a match score. */
+export function matchLine(m: Pick<Match, "same" | "total">, lang: Lang): string {
+  const r = m.total ? m.same / m.total : 0;
+  const L = (ar: string, en: string) => (lang === "ar" ? ar : en);
+  if (!m.total) return L("ما جاوبتوا نفس الأسئلة 🤷", "You didn't answer the same questions 🤷");
+  if (r === 1) return L("توأم! نفس الأجوبة بالضبط 👯", "Twins! Exactly the same answers 👯");
+  if (r >= 0.66) return L("قريبين كتير من بعض 🤝", "Pretty close 🤝");
+  if (r >= 0.34) return L("نص نص 😅", "Half and half 😅");
+  return L("عكس بعض تماماً 💥", "Total opposites 💥");
+}
+
+/** What the challenge picture says: today's main question, your answer and how many said the same. */
+export type ShareFacts = { question: string; answer: string | null; samePct: number | null; voters: number; bars: { label: string; pct: number; mine: boolean }[] };
+
+export function shareFacts(pkg: Package, res: Community | null, mine: Record<string, string>, lang: Lang): ShareFacts {
+  const main = pkg.stages[0];
+  const q = res?.questions.find((x) => x.stageId === main?.id);
+  const answer = main && mine[main.id] ? pickLang(main.options.find((o) => o.id === mine[main.id])?.label, lang) || null : null;
+  const voters = q?.total ?? 0;
+  // Only quote a share of the crowd once a few people have answered.
+  const mineRow = q?.rows.find((r) => r.mine);
+  return {
+    question: main ? pickLang(main.ask[0], lang) : "",
+    answer,
+    samePct: voters >= 5 && mineRow ? mineRow.pct : null,
+    voters,
+    bars: voters >= 5 ? (q?.rows ?? []).map((r) => ({ label: r.label, pct: r.pct, mine: r.mine })) : [],
+  };
+}

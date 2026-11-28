@@ -8,8 +8,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { ShowView } from "@/lib/hotseat/store";
 import { postJson } from "./post";
-import { ShareImageButton } from "./ShareImage";
-import { ShareLink } from "./ShareLink";
+import { drawShareCard } from "./ShareImage";
+import { trackShare } from "./ShareLink";
 
 const UI = {
   ar: {
@@ -31,6 +31,24 @@ const UI = {
     failed: "صار خطأ، جرّب مرة تانية.",
     you: "إنت",
     firstVoter: "إنت أول واحد جاوب اليوم! ارجع بعدين تشوف رأي الناس.",
+    challenge: "تحدّى صاحبك 🔥",
+    challengeHint: "شاركه حكمك وسؤال اليوم… وشوف إذا بيطابقك.",
+    copied: "انتسخ الرابط ✓",
+    cardKicker: "🔥 تحدي الكرسي الساخن",
+    myAnswer: (a: string) => `جوابي: ${a}`,
+    samePct: (p: number) => `${p}% بس جاوبوا متلي`,
+    firstOnes: "من أوائل اللي جاوبوا اليوم",
+    canYou: "قدّك تطابقني؟",
+    challengeText: (v: string) => `طلع حكمي بالكرسي الساخن: ${v} 🔥 جاوب نفس الأسئلة وشوف قدّيش منطابق!`,
+    invited: "صاحبك تحدّاك! جاوب وبالآخر بتشوف قدّيش بتطابقوا 👀",
+    stale: "هالتحدي كان لحلقة قبل، بس هاي حلقة اليوم 🔥",
+    vsTitle: "إنت وصاحبك",
+    vsScore: (a: number, b: number) => `${a} من ${b} نفس الجواب`,
+    you2: "إنت",
+    friend: "صاحبك",
+    friendsTitle: "مين قبل تحدّيك",
+    friendN: (n: number) => `صاحب ${n}`,
+    noFriends: "لسا ما حدا لعب تحدّيك. شاركه!",
   },
   en: {
     ai: "AI host",
@@ -51,6 +69,24 @@ const UI = {
     failed: "Something went wrong. Try again.",
     you: "You",
     firstVoter: "You're one of the first to answer today! Come back later to see what everyone thinks.",
+    challenge: "Challenge a friend 🔥",
+    challengeHint: "Share your verdict and today's question… and see if they match you.",
+    copied: "Link copied ✓",
+    cardKicker: "🔥 Hot Seat challenge",
+    myAnswer: (a: string) => `My answer: ${a}`,
+    samePct: (p: number) => `Only ${p}% said the same`,
+    firstOnes: "One of the first to answer today",
+    canYou: "Can you match me?",
+    challengeText: (v: string) => `My Hot Seat verdict: ${v} 🔥 Answer the same questions and see how well we match!`,
+    invited: "Your friend challenged you! Answer, and at the end you'll see how well you match 👀",
+    stale: "That challenge was for an earlier show — here's today's 🔥",
+    vsTitle: "You vs your friend",
+    vsScore: (a: number, b: number) => `${a} of ${b} answers the same`,
+    you2: "You",
+    friend: "Friend",
+    friendsTitle: "Friends who took your challenge",
+    friendN: (n: number) => `Friend ${n}`,
+    noFriends: "Nobody has played your challenge yet. Share it!",
   },
 };
 
@@ -131,6 +167,8 @@ export function HotSeatChat({ initial, locale }: { initial: ShowView; locale: "a
         <span style={{ width: `${Math.round((done ? 1 : show.progress) * 100)}%` }} />
       </div>
 
+      {show.challenged && !done ? <p className="hm-card hs-invite">{u.invited}</p> : show.staleChallenge && !done ? <p className="hm-card hs-invite">{u.stale}</p> : null}
+
       <div className="hs-chat" aria-live="polite">
         {show.history.slice(0, shown).map((m, i) =>
           m.from === "host" ? (
@@ -183,15 +221,42 @@ export function HotSeatChat({ initial, locale }: { initial: ShowView; locale: "a
             <small>{u.verdict}</small>
             <b>{v.nameText}</b>
             <p>{v.descText}</p>
-            <div className="hm-row-between" style={{ justifyContent: "center" }}>
-              <span onClick={() => void postJson("/api/play/hotseat", { action: "share", episode: show.episodeId })}>
-                <ShareImageButton locale={locale} file="watchat-hot-seat" card={{ kicker: `🔥 ${u.verdict}`, emoji: v.emoji, title: v.nameText, body: `${v.descText}\n\n${v.shareText}`, accent: "#ff4b3e", footer: `watchat · ${show.title}` }} />
-              </span>
-              <span onClick={() => void postJson("/api/play/hotseat", { action: "share", episode: show.episodeId })}>
-                <ShareLink path="/hotseat" locale={locale} text={v.shareText || u.inviteText} />
-              </span>
-            </div>
+            <ChallengeButton show={show} locale={locale} />
           </div>
+
+          {show.challenged?.match ? (
+            <div className="hm-card hs-vs">
+              <b className="hs-results-title">{u.vsTitle}</b>
+              <p className="hs-vs-score">
+                <b>{show.challenged.match.same}/{show.challenged.match.total}</b> {show.challenged.match.line}
+              </p>
+              {show.challenged.match.rows.map((r) => (
+                <div key={r.question} className={`hs-vs-row${r.same ? " hs-vs-same" : ""}`}>
+                  <small>{r.question}</small>
+                  <span>
+                    {u.you2}: <b>{r.mine}</b>
+                  </span>
+                  <span>
+                    {u.friend}: <b>{r.theirs}</b> {r.same ? "✓" : "✗"}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : null}
+
+          {show.friends.length ? (
+            <div className="hm-card hs-vs">
+              <b className="hs-results-title">{u.friendsTitle}</b>
+              {show.friends.map((f, i) => (
+                <div key={i} className="hs-vs-friend">
+                  <span>{u.friendN(i + 1)}</span>
+                  <span>
+                    <b>{f.same}/{f.total}</b> · {f.line}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : null}
 
           <div className="hm-card hs-results">
             <b className="hs-results-title">{u.alone}</b>
@@ -243,7 +308,6 @@ export function HotSeatChat({ initial, locale }: { initial: ShowView; locale: "a
               <p className="hs-sub">{u.firstVoter}</p>
             )}
           </div>
-          <ShareLink path="/hotseat" locale={locale} text={u.inviteText} />
         </section>
       ) : null}
 
@@ -284,6 +348,61 @@ export function HotSeatChat({ initial, locale }: { initial: ShowView; locale: "a
           </form>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** One button: draws the challenge picture (today's question, your answer, the crowd, your verdict) and shares it
+ * with your challenge link, so friends who play see how well they match you. */
+function ChallengeButton({ show, locale }: { show: ShowView; locale: "ar" | "en" }) {
+  const u = UI[locale];
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const v = show.verdict;
+  const f = show.facts;
+  const go = async () => {
+    if (!v) return;
+    setBusy(true);
+    try {
+      const r = await postJson<{ code: string }>("/api/play/hotseat", { action: "challenge" });
+      const url = `${window.location.origin}/hotseat${r.ok ? `?c=${r.data.code}` : ""}`;
+      const text = `${u.challengeText(v.nameText)}\n${url}`;
+      const lines = [f?.answer ? u.myAnswer(f.answer) : "", f?.samePct != null ? u.samePct(f.samePct) : u.firstOnes, "", `${v.emoji} ${v.nameText}`].filter((x, i) => x || i === 2);
+      const blob = await drawShareCard(
+        {
+          kicker: u.cardKicker,
+          emoji: v.emoji,
+          title: f?.question || show.title,
+          ...(f?.bars.length ? { bars: f.bars } : { body: lines.join("\n") }),
+          accent: "#ff4b3e",
+          footer: `${f?.bars.length ? `${v.emoji} ${v.nameText} · ` : ""}${u.canYou} · watchat`,
+        },
+        locale === "ar",
+      );
+      const file = blob ? new File([blob], "watchat-hot-seat.png", { type: "image/png" }) : null;
+      if (file && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], text });
+      } else if (navigator.share) {
+        await navigator.share({ text, url });
+      } else {
+        await navigator.clipboard.writeText(text);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2500);
+      }
+      trackShare("hotseat_challenge");
+      void postJson("/api/play/hotseat", { action: "share", episode: show.episodeId });
+    } catch {
+      /* cancelled */
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="hs-challenge">
+      <button type="button" className="hm-btn hs-challenge-btn" onClick={go} disabled={busy}>
+        {busy ? "…" : copied ? u.copied : u.challenge}
+      </button>
+      <small className="hs-sub">{u.challengeHint}</small>
     </div>
   );
 }
