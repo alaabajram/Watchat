@@ -35,7 +35,7 @@ export async function playSettings(tenantId: string): Promise<Settings> {
   };
 }
 
-async function spendPing(viewerId: string, amount: number, refType: string, refId: string, key: string): Promise<"ok" | "already" | "insufficient"> {
+export async function spendPing(viewerId: string, amount: number, refType: string, refId: string, key: string): Promise<"ok" | "already" | "insufficient"> {
   const { data, error } = await db().rpc("spend_ping", { p_viewer: viewerId, p_amount: amount, p_ref_type: refType, p_ref_id: refId, p_key: key });
   if (error) throw new Error(`spend_ping failed: ${error.message}`);
   return data as "ok" | "already" | "insufficient";
