@@ -106,3 +106,44 @@ export async function compressForWhatsApp(file: File, onProgress?: (p: { stage: 
     await f.deleteFile("out.mp4").catch(() => {});
   }
 }
+
+/** ffmpeg arguments for a looping background: silent H.264 MP4, longest side ≤ `maxSide`, even sizes (exported for tests). */
+export function loopArgs(maxSide: number, crf: number): string[] {
+  const k = `min(1,${maxSide}/max(iw,ih))`;
+  return [
+    "-i", "in",
+    "-an",
+    "-vf", `scale='trunc(iw*${k}/2)*2':'trunc(ih*${k}/2)*2',fps=24`,
+    "-c:v", "libx264", "-preset", "veryfast", "-crf", String(crf), "-pix_fmt", "yuv420p",
+    "-movflags", "+faststart",
+    "-y", "out.mp4",
+  ];
+}
+
+/**
+ * A big animated GIF / WebM / MP4 made into a light looping MP4 (no sound) in the browser, under `maxBytes`.
+ * Plays the same on the site (muted, on repeat) at a fraction of a GIF's size.
+ */
+export async function loopForWeb(file: File, maxBytes: number, onProgress?: (p: { stage: string; pct: number }) => void): Promise<File> {
+  onProgress?.({ stage: "Loading converter (first time ~30 MB)…", pct: 0 });
+  const f = await load();
+  const onP = ({ progress }: { progress: number }) => onProgress?.({ stage: "Making it lighter…", pct: Math.max(0, Math.min(99, Math.round(progress * 100))) });
+  f.on("progress", onP);
+  try {
+    await f.writeFile("in", new Uint8Array(await file.arrayBuffer()));
+    for (const [side, crf] of [[1280, 26], [1080, 30], [720, 33]] as const) {
+      await f.exec(loopArgs(side, crf));
+      const out = (await f.readFile("out.mp4")) as Uint8Array;
+      if (out.byteLength && out.byteLength <= maxBytes) {
+        onProgress?.({ stage: "Done", pct: 100 });
+        const name = (file.name.replace(/\.[^./\\]+$/, "") || "loop") + ".mp4";
+        return new File([new Uint8Array(out)], name, { type: "video/mp4" });
+      }
+    }
+    throw new Error("Couldn't make this animation light enough. Try a shorter loop.");
+  } finally {
+    f.off("progress", onP);
+    await f.deleteFile("in").catch(() => {});
+    await f.deleteFile("out.mp4").catch(() => {});
+  }
+}

@@ -70,7 +70,7 @@ export default async function AdminTarot({ searchParams }: { searchParams: Promi
       <form action={saveTarotSettingsAction} className="card" style={{ display: "grid", gap: 12 }}>
         <div className="row" style={{ gap: 16, flexWrap: "wrap", alignItems: "flex-start" }}>
           <ImageField name="reader_path" label="Reader portrait" hint="Square. Shown in the reading room." path={cfg.readerPath} url={cfg.reader} ratio="1 / 1" />
-          <ImageField name="back_path" label="Card back" hint="Portrait (about 0.62 wide : 1 high). Used for every face-down card." path={cfg.backPath} url={cfg.back} ratio="0.62 / 1" />
+          <ImageField name="back_path" label="Card back" hint="Portrait (about 0.62 wide : 1 high). Used for every face-down card." path={cfg.backPath} url={cfg.back} ratio="0.62 / 1" maxSide={1600} />
         </div>
         <div className="row" style={{ gap: 12, flexWrap: "wrap" }}>
           <label>
@@ -162,10 +162,10 @@ export default async function AdminTarot({ searchParams }: { searchParams: Promi
 
         <h3 style={{ margin: "8px 0 0" }}>Reading background</h3>
         <p className="muted" style={{ margin: 0, fontSize: 13 }}>Fills the whole screen behind the reading: the chosen cards glow in the middle and the reader&apos;s words pop up as chat bubbles (tap for the next). Upload an animated GIF / WebP or a short MP4 / WebM loop, tall (9:16), with the reader in the top half and the table below. Leave empty to use the Today hero.</p>
-        <ImageField name="readingBgPath" label="Reading background" hint="Tall, 9:16. Under 15 MB." path={s.readingBgPath} url={cfg.readingBg} ratio="9 / 16" kind="motion" />
+        <ImageField name="readingBgPath" label="Reading background" hint="Tall, 9:16. Any size: big GIFs are turned into a light looping video." path={s.readingBgPath} url={cfg.readingBg} ratio="9 / 16" kind="motion" />
 
         <h3 style={{ margin: "8px 0 0" }}>Today page hero</h3>
-        <p className="muted" style={{ margin: 0, fontSize: 13 }}>The big reading-room card at the top of Today. Upload an animated GIF / WebP, or a short MP4 / WebM loop (plays muted, on repeat). Under 15 MB; an MP4 is usually 5–10× smaller than the same GIF.</p>
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>The big reading-room card at the top of Today. Upload an animated GIF / WebP, or a short MP4 / WebM loop (plays muted, on repeat). Any size: a GIF or clip over 15 MB is turned into a light looping MP4 in your browser before it uploads.</p>
         <ImageField name="heroPath" label="Hero animation" hint="Wide, about 16:10." path={s.heroPath} url={cfg.hero} ratio="16 / 10" kind="motion" />
         {(
           [
