@@ -51,7 +51,7 @@ export default async function AdminTarotCard({ params, searchParams }: { params:
       </p>
       <form action={saveTarotCardAction} className="card" style={{ display: "grid", gap: 12 }}>
         <input type="hidden" name="card" value={id} />
-        <ImageField name="image_path" label="Card picture" hint="Portrait, about 0.62 : 1. Shown upright; reversed cards are turned by the app." path={row?.imagePath ?? null} url={row?.image ?? null} ratio="0.62 / 1" />
+        <ImageField name="image_path" label="Card picture" hint="Portrait, about 0.62 : 1. Shown upright; reversed cards are turned by the app." path={row?.imagePath ?? null} url={row?.image ?? null} ratio="0.62 / 1" maxSide={1600} />
         <p className="muted" style={{ margin: 0 }}>
           The reader receives these meanings for this card. Leave a box empty to use the built-in text shown in grey.
         </p>

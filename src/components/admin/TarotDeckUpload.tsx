@@ -9,10 +9,13 @@ import { useState } from "react";
 import { createPlayUpload } from "@/app/admin/play-actions";
 import { saveTarotImagesAction } from "@/app/admin/tarot-actions";
 import { sendUpload } from "@/lib/storage/send";
+import { shrinkImage } from "@/lib/storage/shrink";
 import { CARDS } from "@/lib/tarot/cards";
 import { cardFromFileName } from "@/lib/tarot/engine";
 
-type Item = { file: File; card: string; status: "ready" | "uploading" | "done" | "error"; error?: string; url: string };
+type Item = { file: File; card: string; status: "ready" | "shrinking" | "uploading" | "done" | "error"; error?: string; url: string };
+/** Card pictures are stored at most this tall (about 0.62 : 1 → ~1000 × 1600), any size can be chosen. */
+const CARD_MAX_SIDE = 1600;
 const EXT = /\.(png|jpe?g|webp)$/i;
 
 export function TarotDeckUpload({ have }: { have: string[] }) {
@@ -49,11 +52,14 @@ export function TarotDeckUpload({ have }: { have: string[] }) {
     const work = async () => {
       for (let it = queue.shift(); it; it = queue.shift()) {
         const item = it;
-        setItems((cur) => cur.map((x) => (x === item ? { ...x, status: "uploading" } : x)));
+        setItems((cur) => cur.map((x) => (x.file === item.file ? { ...x, status: "shrinking" } : x)));
         try {
-          const ext = item.file.name.split(".").pop()!.toLowerCase();
+          // Made smaller in the browser first, so a deck of large scans uploads quickly.
+          const file = await shrinkImage(item.file, CARD_MAX_SIDE);
+          setItems((cur) => cur.map((x) => (x.file === item.file ? { ...x, status: "uploading" } : x)));
+          const ext = file.name.split(".").pop()!.toLowerCase();
           const target = await createPlayUpload(ext);
-          await sendUpload(target, item.file);
+          await sendUpload(target, file);
           saved.push({ card: item.card, path: target.path });
           setItems((cur) => cur.map((x) => (x.file === item.file ? { ...x, status: "done" } : x)));
         } catch (e) {
@@ -82,7 +88,7 @@ export function TarotDeckUpload({ have }: { have: string[] }) {
         <b>Drop the whole deck here</b> or click to choose (you can select all 78 files at once)
         <br />
         <span className="muted" style={{ fontSize: 13 }}>
-          Name files by card, e.g. <code>the_fool.jpg</code>, <code>00-fool.png</code>, <code>XIII Death.jpg</code>, <code>ace_of_cups.webp</code>, <code>queen-of-swords.jpg</code>, <code>m13.jpg</code> / <code>c01.jpg</code> / <code>s14.jpg</code>. Arabic names work too.
+          Name files by card, e.g. <code>the_fool.jpg</code>, <code>00-fool.png</code>, <code>XIII Death.jpg</code>, <code>ace_of_cups.webp</code>, <code>queen-of-swords.jpg</code>, <code>m13.jpg</code> / <code>c01.jpg</code> / <code>s14.jpg</code>. Arabic names work too. Any file size: pictures are made lighter in your browser before they upload.
         </span>
         <input type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={(e) => e.target.files && add(e.target.files)} />
       </label>
@@ -110,7 +116,7 @@ export function TarotDeckUpload({ have }: { have: string[] }) {
                     </option>
                   ))}
                 </select>
-                <span>{it.status === "done" ? "✅ saved" : it.status === "uploading" ? "⏳ uploading…" : it.status === "error" ? `❌ ${it.error}` : ""}</span>
+                <span>{it.status === "done" ? "✅ saved" : it.status === "shrinking" ? "🗜 making it lighter…" : it.status === "uploading" ? "⏳ uploading…" : it.status === "error" ? `❌ ${it.error}` : ""}</span>
               </div>
             ))}
           </div>

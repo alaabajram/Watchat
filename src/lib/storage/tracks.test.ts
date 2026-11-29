@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { whatsappArgs } from "@/components/admin/compress";
+import { loopArgs, whatsappArgs } from "@/components/admin/compress";
 import { chatVersionPlan, classifyFile, exampleName, originalLang, pendingTracks, playbackLangs, srtToVtt } from "./tracks";
 
 const at = (stream: "attached" | "pending" = "attached") => ({ url: "u", path: "p", stream });
@@ -71,5 +71,15 @@ describe("chat versions", () => {
     const subs = whatsappArgs(700, { audio: false, subtitles: true }).join(" ");
     expect(subs).toContain("subtitles=subs.vtt:fontsdir=/fonts");
     expect(subs).not.toContain("-i aud");
+  });
+});
+
+describe("light looping backgrounds", () => {
+  it("makes a silent, even-sized H.264 loop no larger than the limit side", () => {
+    const a = loopArgs(1080, 30).join(" ");
+    expect(a).toContain("-an");
+    expect(a).toContain("min(1,1080/max(iw,ih))");
+    expect(a).toContain("-crf 30");
+    expect(a).toContain("+faststart");
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { extOf, findSupabaseMediaUrls, imageUrl, isImageExt, providerOf, r2Url, supabaseMediaPath } from "./refs";
+import { fitWithin, shrunkName } from "./shrink";
 
 const SB = "https://onllrmoysncxdmbznmqk.supabase.co/storage/v1/object/public/media/TEST02/artwork-1-ab12.png";
 
@@ -23,5 +24,18 @@ describe("storage refs", () => {
     expect(isImageExt(extOf(SB))).toBe(true);
     expect(isImageExt(extOf("a/b.mp4"))).toBe(false);
     expect(isImageExt(extOf("a/b.vtt"))).toBe(false);
+  });
+});
+
+describe("shrinking pictures before upload", () => {
+  it("brings the longest side down and never enlarges", () => {
+    expect(fitWithin(4000, 6472, 1600)).toEqual({ w: 989, h: 1600 });
+    expect(fitWithin(6000, 3000, 2000)).toEqual({ w: 2000, h: 1000 });
+    expect(fitWithin(800, 1294, 1600)).toEqual({ w: 800, h: 1294 });
+  });
+  it("renames to the new format", () => {
+    expect(shrunkName("The Fool.PNG", "image/webp")).toBe("The Fool.webp");
+    expect(shrunkName("ace_of_cups.jpeg", "image/jpeg")).toBe("ace_of_cups.jpg");
+    expect(shrunkName("m13", "image/webp")).toBe("m13.webp");
   });
 });

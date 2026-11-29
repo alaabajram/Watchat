@@ -6,8 +6,15 @@
 import { useState } from "react";
 import { createPlayUpload } from "@/app/admin/play-actions";
 import { sendUpload } from "@/lib/storage/send";
+import { mb, shrinkImage } from "@/lib/storage/shrink";
 
-export function ImageField({ name, label, hint, path, url, ratio = "16 / 9", kind = "image" }: { name: string; label: string; hint?: string; path: string | null; url: string | null; ratio?: string; kind?: "image" | "audio" | "motion" }) {
+const MOTION_MAX = 15 * 1048576;
+
+/**
+ * Any size can be chosen: still pictures are made smaller in the browser first (longest side `maxSide`, WebP), and a
+ * GIF / clip over 15 MB is turned into a light looping MP4 (ffmpeg in the browser). Voice notes stay under 5 MB.
+ */
+export function ImageField({ name, label, hint, path, url, ratio = "16 / 9", kind = "image", maxSide = 2000 }: { name: string; label: string; hint?: string; path: string | null; url: string | null; ratio?: string; kind?: "image" | "audio" | "motion"; maxSide?: number }) {
   const audio = kind === "audio";
   const motion = kind === "motion";
   const isVideo = (u: string | null, v: string) => /\.(mp4|webm)(\?|$)/i.test(v || u || "");
@@ -47,15 +54,26 @@ export function ImageField({ name, label, hint, path, url, ratio = "16 / 9", kin
             accept={audio ? "audio/mpeg,audio/mp4,audio/x-m4a,audio/wav" : motion ? "image/gif,image/webp,image/png,image/jpeg,video/mp4,video/webm" : "image/png,image/jpeg,image/webp"}
             style={{ display: "none" }}
             onChange={async (e) => {
-              const f = e.target.files?.[0];
+              const picked = e.target.files?.[0];
               e.target.value = "";
-              if (!f) return;
-              if (f.size > (audio ? 5 : motion ? 15 : 8) * 1048576) {
-                setStatus(audio ? "Keep voice notes under 5 MB." : motion ? "Keep GIFs and clips under 15 MB." : "Keep pictures under 8 MB.");
+              if (!picked) return;
+              if (audio && picked.size > 5 * 1048576) {
+                setStatus("Keep voice notes under 5 MB.");
                 return;
               }
               try {
-                setStatus("Uploading…");
+                let f = picked;
+                if (!audio) {
+                  const animated = /\.(gif|mp4|webm)$/i.test(picked.name) || /^(image\/gif|video\/)/.test(picked.type);
+                  if (animated && picked.size > MOTION_MAX) {
+                    const { loopForWeb } = await import("./compress");
+                    f = await loopForWeb(picked, MOTION_MAX, (p) => setStatus(`${p.stage} ${p.pct ? `${p.pct}%` : ""}`));
+                  } else if (!animated) {
+                    setStatus("Making it lighter…");
+                    f = await shrinkImage(picked, maxSide);
+                  }
+                }
+                setStatus(f === picked ? "Uploading…" : `Uploading (${mb(picked.size)} → ${mb(f.size)})…`);
                 const target = await createPlayUpload((f.name.split(".").pop() ?? "").toLowerCase());
                 await sendUpload(target, f);
                 setValue(target.path);
