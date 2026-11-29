@@ -40,7 +40,7 @@ const U = {
 
 export type HeroProps = { locale: "ar" | "en"; settings: TarotSettings; hero: string | null; heroIsVideo: boolean; reader: string | null; readingsToday: number; dailyFree: boolean };
 
-export function TarotHero({ locale, settings: s, hero, heroIsVideo, reader, readingsToday, dailyFree }: HeroProps) {
+export function TarotHero({ locale, settings: s, hero, heroIsVideo, readingsToday, dailyFree }: HeroProps) {
   const ar = locale === "ar";
   const u = U[locale];
   const L = (a: string, e: string) => (ar ? a || e : e || a);
@@ -64,13 +64,6 @@ export function TarotHero({ locale, settings: s, hero, heroIsVideo, reader, read
             <span className="td-hero-shade" />
             <span className="td-live">● {L(s.heroKickerAr, s.heroKickerEn)}</span>
             {readingsToday ? <span className="td-room">👁 {u.inRoom(compact(readingsToday, locale))}</span> : null}
-            <span className="td-reader">
-              <span className="td-reader-pic">{reader ? <img src={reader} alt="" /> : <span aria-hidden="true">☾</span>}</span>
-              <span>
-                <b>{L(s.readerNameAr, s.readerNameEn)} ✦</b>
-                <small>{L(s.readerTitleAr, s.readerTitleEn)}</small>
-              </span>
-            </span>
           </div>
           <div className="td-hero-body">
             <div className="td-hero-title">
