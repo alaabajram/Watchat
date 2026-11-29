@@ -497,3 +497,7 @@ button.hr-chip[aria-pressed="true"] { border-color: var(--hm-green); color: var(
   .td-back, .td-hero-art b, .td-hero-art i { animation: none; }
   .td-tarot-inner, .td-front-art { transition: none; }
 }
+
+/* Home → card of the day: the real tarot card, whole and upright (or turned when reversed), glowing on its tile. */
+.hm-img.hm-img-tarot img { position: relative; inset: auto; width: auto; height: 84%; max-width: 70%; object-fit: contain; border-radius: 8px; box-shadow: 0 0 0 1px rgba(245, 194, 66, 0.55), 0 0 22px rgba(245, 194, 66, 0.45); }
+.hm-img.hm-img-rev img { transform: rotate(180deg); }
