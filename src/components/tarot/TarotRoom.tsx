@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SPREADS, type Position, type SpreadId } from "@/lib/tarot/engine";
 import type { ChatMsg, PublicCard, TarotView, ViewPick } from "@/lib/tarot/store";
 import { postJson } from "../play/post";
+import { readingBeats } from "@/lib/tarot/beats";
 import { ambient, cue, isMuted, setMuted, unlockSound } from "./sound";
 
 export type RoomConfig = {
@@ -27,6 +28,8 @@ export type RoomConfig = {
   streak: number;
   spreadArt: Record<string, string>;
   chamber: { media: string | null; isVideo: boolean };
+  /** Full-screen background of the reading stage. */
+  readingBg?: { media: string | null; isVideo: boolean };
 };
 
 /** How each reading type is presented in the room: ribbon, call to action, depth line and colour. */
@@ -138,6 +141,9 @@ const T = {
     meditating: "إيقاف التأمل",
     balanceLine: (n: number) => `رصيدك: ${n} PING`,
     topUp: "شحن المحفظة",
+    tapNext: "اضغط للمتابعة",
+    skip: "اعرض الكل",
+    replay: "أعد القراءة",
   },
   en: {
     room: "The reading room",
@@ -234,6 +240,9 @@ const T = {
     meditating: "Stop meditation",
     balanceLine: (n: number) => `Your balance: ${n} PING`,
     topUp: "Top up",
+    tapNext: "Tap for next",
+    skip: "Show all",
+    replay: "Replay",
   },
 };
 
@@ -387,8 +396,12 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
   const [need, setNeed] = useState<number | null>(null);
   const [shuffling, setShuffling] = useState(0);
   const [cutting, setCutting] = useState(false);
-  const [open, setOpen] = useState<Set<string>>(() => new Set(initial?.reading ? initial.positions.map((p) => p.key) : []));
-  const [focus, setFocus] = useState<number | null>(null);
+  const [open, setOpen] = useState<Set<string>>(() => new Set(initial?.reading || (initial?.complete && initial.revealed) ? initial.positions.map((p) => p.key) : []));
+  // The reading as chat bubbles: `step` bubbles are on screen, one more per tap.
+  const [rawStep, setStep] = useState(initial?.reading ? 9999 : 0);
+  const [typing, setTyping] = useState(false);
+  const [pin, setPin] = useState<string | null>(null);
+  const logRef = useRef<HTMLDivElement>(null);
   const [ask, setAsk] = useState("");
   const [clarifyMode, setClarifyMode] = useState<"" | "aspect" | "pick">("");
   const [aspect, setAspect] = useState("");
@@ -406,7 +419,6 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
     setTimeout(() => setFresh((f) => (f === key ? null : f)), 2600);
   };
   useEffect(() => () => void ambient(false), []);
-  const reading = useRef<HTMLDivElement>(null);
   const reqRead = useRef<string | null>(null);
 
   useEffect(() => setMutedState(isMuted()), []);
@@ -459,6 +471,8 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
     setBusy(false);
     if (v) {
       setOpen(new Set(v.reading ? v.positions.map((p) => p.key) : []));
+      setStep(v.reading ? 9999 : 0);
+      setPin(null);
       setClarShown(v.clarifiers.length);
       setQuestion(v.question);
       setStage(v.complete && v.revealed ? "reading" : "table");
@@ -490,6 +504,8 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
     }
     setBalance(r.data.balance);
     setView(r.data.view);
+    setStep(0);
+    setPin(null);
     setStage("reading");
     setTimeout(() => window.scrollTo({ top: 0, behavior: "smooth" }), 60);
     const v = r.data.view;
@@ -531,6 +547,7 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
         setAspect("");
         const i = v.clarifiers.length - 1;
         mark(`clar:${i}`, `tr-x${i}`, "start");
+        setPin(`x${i}`);
         // The card lands face down, then turns over once it's on screen.
         setTimeout(() => {
           cue("flip");
@@ -552,11 +569,64 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
 
   const allOpen = view ? view.positions.every((p) => open.has(p.key)) : false;
 
-  const onCard = (pos: Position, i: number) => {
-    if (!open.has(pos.key)) return;
-    setFocus(i);
-    document.getElementById(`tr-c${i}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const onCard = (_pos: Position, _i: number) => undefined;
+
+  // --- the reading, bubble by bubble -------------------------------------------------
+  const bg = config.readingBg ?? config.chamber;
+  const beats = useMemo(() => (view ? readingBeats(view, locale) : []), [view, locale]);
+  const step = Math.min(rawStep, beats.length);
+  const ready = !!view?.reading && allOpen;
+  const done = ready && step >= beats.length && !typing;
+  const waiting = typing || (allOpen && !!view && !view.reading);
+  const advance = useCallback(() => {
+    if (typing || step >= beats.length) return;
+    setTyping(true);
+    setPin(null);
+    setTimeout(() => {
+      setTyping(false);
+      setStep((n) => Math.min(n, beats.length) + 1);
+      cue("place");
+    }, 420);
+  }, [typing, step, beats.length]);
+  // The first bubble comes on its own once the cards are face up and the reading is in.
+  useEffect(() => {
+    if (stage === "reading" && ready && rawStep === 0 && !typing) advance();
+  }, [stage, ready, rawStep, typing, advance]);
+  useEffect(() => {
+    if (stage !== "reading" || done) return;
+    const key = (e: KeyboardEvent) => {
+      const el = document.activeElement;
+      if (el && /^(INPUT|TEXTAREA)$/.test(el.tagName)) return;
+      if (e.key === " " || e.key === "Enter" || e.key === "ArrowDown") {
+        e.preventDefault();
+        advance();
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [stage, done, advance]);
+  useEffect(() => {
+    if (stage === "reading") logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: "smooth" });
+  }, [stage, step, typing, done]);
+  const onStageTap = (e: React.MouseEvent) => {
+    if ((e.target as HTMLElement).closest("button, a, input, textarea, label")) return;
+    if (!done) advance();
   };
+  // The card in the spotlight: the one the current bubble talks about, or the one tapped.
+  const spot = (() => {
+    if (!view) return null;
+    const beatCard = step > 0 && !typing ? beats[step - 1]?.card : null;
+    const key = pin ?? (beatCard != null ? `c${beatCard}` : view.positions.length === 1 ? "c0" : null);
+    if (!key) return null;
+    const i = Number(key.slice(1));
+    if (key[0] === "x") {
+      const c = view.clarifiers[i];
+      return c ? { key, pick: c.pick, open: i < clarShown, label: L(c.position) } : null;
+    }
+    const pos = view.positions[i];
+    if (!pos) return null;
+    return { key, pick: view.picks.find((x) => x.pos === pos.key) ?? null, open: open.has(pos.key), label: `${i + 1} · ${L(pos)}` };
+  })();
 
   // --- follow-up and clarification ------------------------------------------------
   const sendAsk = async () => {
@@ -587,7 +657,8 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
     setFresh(null);
     setQuestion("");
     setOpen(new Set());
-    setFocus(null);
+    setStep(0);
+    setPin(null);
     setTitle("");
     setTitleSaved(false);
     setClarifyMode("");
@@ -625,7 +696,7 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
   return (
     <div className="tr" data-stage={stage}>
       <div className="tr-smoke" aria-hidden="true" />
-      {Header}
+      {stage !== "reading" ? Header : null}
 
       {stage === "welcome" ? (
         <section className="tr-welcome tr-fade">
@@ -846,214 +917,187 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
       ) : null}
 
       {stage === "reading" && view ? (
-        <section className="tr-session">
-          {view.question ? (
-            <p className="tr-question">
-              <small>{u.readingFor}</small>“{view.question}”
-            </p>
-          ) : null}
+        <div className="trv" onClick={onStageTap}>
+          <div className="trv-bg" aria-hidden="true">
+            {bg?.media ? bg.isVideo ? <video src={bg.media} autoPlay muted loop playsInline /> : <img src={bg.media} alt="" /> : <span className="trv-bg-fallback" />}
+          </div>
+          {Header}
 
-          <Table view={view} open={open} back={config.back} lang={locale} onCard={onCard} fresh={fresh} />
+          <div className={`trv-stage${spot ? " trv-one" : ""}`}>
+            {spot ? (
+              <div className="trv-big" key={spot.key}>
+                <FlipCard pick={spot.pick} open={spot.open} back={config.back} lang={locale} />
+                <small className="trv-big-pos">{spot.label}</small>
+              </div>
+            ) : null}
+            <div className={`trv-row trv-n${Math.min(view.positions.length, 10)}`} dir="ltr">
+              {view.positions.map((p, i) => {
+                const pick = view.picks.find((x) => x.pos === p.key) ?? null;
+                return (
+                  <div key={p.key} role="button" tabIndex={0} className={`trv-mini${spot?.key === `c${i}` ? " trv-on" : ""}`} onClick={(e) => (e.stopPropagation(), open.has(p.key) && setPin(pin === `c${i}` ? null : `c${i}`))} aria-label={`${i + 1}. ${L(p)}`}>
+                    <FlipCard pick={pick} open={open.has(p.key)} back={config.back} lang={locale} />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
 
-          {true ? (
-            <div className="tr-reading tr-fade" ref={reading}>
-              {!allOpen ? null : !view.reading ? (
-                <div className="tr-studying">
-                  <span className="tr-candle" aria-hidden="true" />
-                  {u.studying}
-                </div>
-              ) : (
-                <ReadingBody view={view} lang={locale} u={u} focus={focus} />
-              )}
+          <div className="trv-log" ref={logRef}>
+            {view.question ? (
+              <div className="trv-msg trv-you">
+                <p>{view.question}</p>
+              </div>
+            ) : null}
+            {beats.slice(0, step).map((b, i) => (
+              <div key={b.key} className={`trv-msg trv-reader trv-k-${b.kind}${i === step - 1 && step < beats.length + 1 ? " trv-new" : ""}`}>
+                {i === 0 || beats[i - 1].kind === "card" || b.kind === "card" ? (
+                  <span className="trv-who">
+                    {config.readerImage ? <img src={config.readerImage} alt="" /> : <i aria-hidden="true">☾</i>}
+                    {config.readerName}
+                  </span>
+                ) : null}
+                {b.sub ? <small className="trv-sub">{b.sub}</small> : null}
+                {b.title ? <b className="trv-title">{b.title}</b> : null}
+                <p>{b.text}</p>
+              </div>
+            ))}
+            {waiting ? (
+              <div className="trv-msg trv-reader trv-typing" aria-label={u.studying}>
+                <span />
+                <span />
+                <span />
+              </div>
+            ) : null}
+            {!allOpen || !view.reading ? (allOpen && !view.reading ? <p className="trv-hint">{u.studying}</p> : null) : null}
 
-              {allOpen && view.reading ? (
-                <>
-                  {view.clarifiers.map((c, i) => (
-                    <article key={i} className={`tr-block tr-clar${fresh === `clar:${i}` ? " tr-fresh" : ""}`} id={`tr-x${i}`}>
-                      <div className="tr-clar-card">
-                        <FlipCard pick={c.pick} open={i < clarShown} back={config.back} lang={locale} />
-                      </div>
-                      <div>
-                        <small className="tr-eyebrow">
-                          {L(c.position)}
-                          {c.aspect ? ` · ${c.aspect}` : ""}
-                        </small>
-                        <h3>
-                          {c.pick.card ? L({ ar: c.pick.card.nameAr, en: c.pick.card.nameEn }) : ""} <span className="tr-orient">{c.pick.r ? u.reversed : u.upright}</span>
-                        </h3>
-                        {c.reading && i < clarShown ? (
-                          <>
-                            {c.reading.symbolism ? <p className="tr-sym">{c.reading.symbolism}</p> : null}
-                            {paras(c.reading.meaning)}
-                            {c.reading.contribution ? <p className="tr-adds">{c.reading.contribution}</p> : null}
-                          </>
-                        ) : (
-                          <p className="tr-note">{u.studying}</p>
-                        )}
-                      </div>
-                    </article>
-                  ))}
+            {done ? (
+              <>
+                {view.clarifiers.map((c, i) => (
+                  <div key={i} id={`tr-x${i}`} className={`trv-msg trv-reader trv-clar${fresh === `clar:${i}` ? " tr-fresh" : ""}`}>
+                    <div className="trv-clar-card">
+                      <FlipCard pick={c.pick} open={i < clarShown} back={config.back} lang={locale} onClick={i < clarShown ? () => setPin(pin === `x${i}` ? null : `x${i}`) : undefined} />
+                    </div>
+                    <div>
+                      <small className="trv-sub">
+                        {L(c.position)}
+                        {c.aspect ? ` · ${c.aspect}` : ""}
+                      </small>
+                      {i < clarShown ? (
+                        <b className="trv-title">
+                          {c.pick.card ? L({ ar: c.pick.card.nameAr, en: c.pick.card.nameEn }) : ""} · {c.pick.r ? u.reversed : u.upright}
+                        </b>
+                      ) : null}
+                      {c.reading && i < clarShown ? (
+                        <>
+                          {c.reading.symbolism ? <p className="trv-sym">{c.reading.symbolism}</p> : null}
+                          {paras(c.reading.meaning)}
+                          {c.reading.contribution ? <p className="trv-adds">✦ {c.reading.contribution}</p> : null}
+                        </>
+                      ) : (
+                        <p className="trv-hint">{u.studying}</p>
+                      )}
+                    </div>
+                  </div>
+                ))}
 
-                  <section className="tr-block tr-chat">
-                    <h3 className="tr-h3">☾ {u.ask}</h3>
-                    {view.chat.map((m: ChatMsg, i) => (
-                      <div key={i} id={`tr-m${i}`} className={`tr-msg tr-msg-${m.from}${fresh === `msg:${i}` ? " tr-fresh" : ""}`}>
-                        {paras(m.text)}
-                        {m.offer && view.clarifiersLeft > 0 && !clarifyMode ? (
-                          <button type="button" className="tr-ghost tr-btn" onClick={() => setClarifyMode("aspect")}>
-                            ✦ {u.offer}
-                          </button>
-                        ) : null}
-                      </div>
-                    ))}
-                    {busy && !clarifyMode ? <div className="tr-msg tr-msg-reader tr-typing">…</div> : null}
-                    {view.followupsLeft > 0 ? (
-                      <div className="tr-ask">
-                        <textarea value={ask} onChange={(e) => setAsk(e.target.value)} maxLength={500} rows={2} placeholder={u.askHint} onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && (e.preventDefault(), void sendAsk())} />
-                        <button type="button" className="tr-gold" onClick={sendAsk} disabled={busy || !ask.trim()}>
-                          {u.send}
+                {view.chat.map((m: ChatMsg, i) => (
+                  <div key={i} id={`tr-m${i}`} className={`trv-msg ${m.from === "you" ? "trv-you" : "trv-reader"}${fresh === `msg:${i}` ? " tr-fresh" : ""}`}>
+                    {paras(m.text)}
+                    {m.offer && view.clarifiersLeft > 0 && !clarifyMode ? (
+                      <button type="button" className="tr-ghost tr-btn" onClick={() => setClarifyMode("aspect")}>
+                        ✦ {u.offer}
+                      </button>
+                    ) : null}
+                  </div>
+                ))}
+                {busy && !clarifyMode ? (
+                  <div className="trv-msg trv-reader trv-typing">
+                    <span />
+                    <span />
+                    <span />
+                  </div>
+                ) : null}
+
+                <div className="trv-dock">
+                  {clarifyMode === "aspect" ? (
+                    <div className="tr-panel">
+                      <p className="tr-note">{u.clarifyWhy}</p>
+                      <label className="tr-label">
+                        {u.clarifyAsk}
+                        <input value={aspect} onChange={(e) => setAspect(e.target.value)} maxLength={300} />
+                      </label>
+                      <span className="tr-row-inline">
+                        <button type="button" className="tr-gold" onClick={() => setClarifyMode("pick")}>
+                          {u.next}
                         </button>
-                        <small className="tr-note">{u.left(view.followupsLeft)}</small>
-                      </div>
-                    ) : (
-                      <p className="tr-note">{u.noMore}</p>
-                    )}
-                  </section>
-
-                  {view.clarifiersLeft > 0 ? (
-                    <section className="tr-block">
-                      {clarifyMode === "" ? (
-                        <button type="button" className="tr-ghost tr-btn" onClick={() => setClarifyMode("aspect")}>
-                          ✦ {u.clarify} <small>({u.clarifyLeft(view.clarifiersLeft)})</small>
+                        <button type="button" className="tr-ghost tr-btn" onClick={() => setClarifyMode("")}>
+                          {u.back}
                         </button>
-                      ) : clarifyMode === "aspect" ? (
-                        <div className="tr-panel">
-                          <p className="tr-note">{u.clarifyWhy}</p>
-                          <label className="tr-label">
-                            {u.clarifyAsk}
-                            <input value={aspect} onChange={(e) => setAspect(e.target.value)} maxLength={300} />
-                          </label>
-                          <button type="button" className="tr-gold" onClick={() => setClarifyMode("pick")}>
-                            {u.next}
+                      </span>
+                    </div>
+                  ) : clarifyMode === "pick" ? (
+                    <div className="trv-pickdeck">
+                      <p className="tr-count">{u.clarifyPick}</p>
+                      <DeckFan size={view.deckSize} taken={view.taken} back={config.back} onPick={doPick} shuffling={shuffling} disabled={busy} />
+                    </div>
+                  ) : (
+                    <>
+                      {view.followupsLeft > 0 ? (
+                        <div className="trv-ask">
+                          <textarea value={ask} onChange={(e) => setAsk(e.target.value)} maxLength={500} rows={1} placeholder={`${u.ask}…`} onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && (e.preventDefault(), void sendAsk())} />
+                          <button type="button" className="trv-send" onClick={sendAsk} disabled={busy || !ask.trim()} aria-label={u.send}>
+                            {locale === "ar" ? "◀" : "▶"}
                           </button>
                         </div>
                       ) : (
-                        <>
-                          <p className="tr-count">{u.clarifyPick}</p>
-                          <DeckFan size={view.deckSize} taken={view.taken} back={config.back} onPick={doPick} shuffling={shuffling} disabled={busy} />
-                        </>
+                        <p className="trv-hint">{u.noMore}</p>
                       )}
-                    </section>
-                  ) : null}
-
-                  <section className="tr-block tr-save">
-                    <label className="tr-label">
-                      {u.title}
-                      <span className="tr-row-inline">
-                        <input value={title} onChange={(e) => (setTitle(e.target.value), setTitleSaved(false))} maxLength={80} />
-                        <button type="button" className="tr-ghost tr-btn" onClick={saveTitle}>
-                          {u.save}
+                      <div className="trv-chips">
+                        {view.followupsLeft > 0 ? <small>{u.left(view.followupsLeft)}</small> : null}
+                        {view.clarifiersLeft > 0 ? (
+                          <button type="button" className="trv-chip" onClick={() => setClarifyMode("aspect")}>
+                            ✦ {u.clarify} ({u.clarifyLeft(view.clarifiersLeft)})
+                          </button>
+                        ) : null}
+                        <button type="button" className="trv-chip" onClick={() => setStep(0)}>
+                          ↺ {u.replay}
                         </button>
-                      </span>
-                    </label>
-                    <small className="tr-note">{titleSaved ? u.saved : u.saved.replace(" ✓", "")}</small>
-                    <div className="tr-actions">
-                      <button type="button" className="tr-gold" onClick={reset}>
-                        ✦ {u.newReading}
-                      </button>
-                      <Link className="tr-ghost tr-btn" href="/tarot/history">
-                        {u.history}
-                      </Link>
-                    </div>
-                  </section>
-                  <p className="tr-note">{u.disclaimer}</p>
-                </>
-              ) : null}
+                      </div>
+                      <div className="trv-save">
+                        <input value={title} onChange={(e) => (setTitle(e.target.value), setTitleSaved(false))} maxLength={80} placeholder={u.title} aria-label={u.title} />
+                        <button type="button" className="trv-chip" onClick={saveTitle}>
+                          {titleSaved ? "✓" : u.save}
+                        </button>
+                      </div>
+                      <div className="trv-chips">
+                        <button type="button" className="tr-gold" onClick={reset}>
+                          ✦ {u.newReading}
+                        </button>
+                        <Link className="tr-ghost tr-btn" href="/tarot/history">
+                          {u.history}
+                        </Link>
+                      </div>
+                      <p className="trv-disc">{u.disclaimer}</p>
+                    </>
+                  )}
+                </div>
+              </>
+            ) : null}
+            {error ? <p className="tr-warn">{error}</p> : null}
+          </div>
+
+          {!done && step > 0 && step < beats.length ? (
+            <div className="trv-tapbar">
+              <span className="trv-tap">
+                {u.tapNext} <i aria-hidden="true">⌄</i>
+              </span>
+              <button type="button" className="trv-skip" onClick={() => setStep(beats.length)}>
+                {u.skip} ⏭
+              </button>
             </div>
           ) : null}
-          {error ? <p className="tr-warn">{error}</p> : null}
-        </section>
-      ) : null}
-    </div>
-  );
-}
-
-function ReadingBody({ view, lang, u, focus }: { view: TarotView; lang: Lang; u: (typeof T)["ar"] | (typeof T)["en"]; focus: number | null }) {
-  const r = view.reading!;
-  const L = (o: { ar: string; en: string }) => (lang === "ar" ? o.ar : o.en);
-  return (
-    <>
-      {r.fallback ? <p className="tr-note">{u.fallback}</p> : null}
-      {r.opening ? <p className="tr-opening">{r.opening}</p> : null}
-      {view.patterns.length ? (
-        <div className="tr-patterns" aria-label={u.patterns}>
-          {view.patterns.map((p) => (
-            <span key={p.key}>{L(p)}</span>
-          ))}
         </div>
       ) : null}
-      {view.positions.map((pos, i) => {
-        const pick = view.picks.find((p) => p.pos === pos.key);
-        const card = pick?.card;
-        const c = r.cards.find((x) => x.n === i + 1);
-        if (!pick || !card) return null;
-        return (
-          <article key={pos.key} id={`tr-c${i}`} className={`tr-block tr-cardread${focus === i ? " tr-focused" : ""}`}>
-            <div className="tr-thumb">{card.image ? <img src={card.image} alt="" className={pick.r ? "tr-flip180" : ""} /> : <span>{card.emoji}</span>}</div>
-            <div>
-              <small className="tr-eyebrow">
-                {i + 1} · {L(pos)}
-              </small>
-              <h3>
-                {L({ ar: card.nameAr, en: card.nameEn })} <span className="tr-orient">{pick.r ? u.reversed : u.upright}</span>
-              </h3>
-              <p className="tr-keys">{(pick.r ? card.keywordsRev : card.keywordsUp).join(" · ")}</p>
-              {c?.symbolism ? (
-                <p className="tr-sym">
-                  <b>{u.symbolism}:</b> {c.symbolism}
-                </p>
-              ) : null}
-              {c ? paras(c.meaning) : null}
-              {c?.contribution ? <p className="tr-adds">✦ {c.contribution}</p> : null}
-            </div>
-          </article>
-        );
-      })}
-      <section className="tr-block">
-        <h3 className="tr-h3">{u.bigPicture}</h3>
-        {paras(r.bigPicture)}
-        {r.tensions ? (
-          <p>
-            <b>{u.tensions}:</b> {r.tensions}
-          </p>
-        ) : null}
-        {r.strongest ? (
-          <p>
-            <b>{u.strongest}:</b> {r.strongest}
-          </p>
-        ) : null}
-        {r.overlooked ? (
-          <p>
-            <b>{u.overlooked}:</b> {r.overlooked}
-          </p>
-        ) : null}
-      </section>
-      <section className="tr-block tr-guide">
-        <h3 className="tr-h3">{u.guidance}</h3>
-        {r.takeaway ? <p className="tr-takeaway">{r.takeaway}</p> : null}
-        {paras(r.guidance)}
-        {r.watch ? (
-          <p>
-            <b>{u.watch}:</b> {r.watch}
-          </p>
-        ) : null}
-        {r.direction ? (
-          <p>
-            <b>{u.direction}:</b> {r.direction}
-          </p>
-        ) : null}
-      </section>
-      {r.closingQuestion ? <p className="tr-closing">“{r.closingQuestion}”</p> : null}
-    </>
+    </div>
   );
 }

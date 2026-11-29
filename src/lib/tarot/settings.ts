@@ -27,6 +27,8 @@ export type TarotSettings = {
   readerTitleEn: string;
   /** The reading room's hero on the Today page: an animated GIF / WebP or a short MP4 / WebM loop. */
   heroPath: string | null;
+  /** Full-screen background of the reading (cards + the reader's chat bubbles): GIF / WebP or MP4 / WebM loop. */
+  readingBgPath: string | null;
   heroKickerAr: string;
   heroKickerEn: string;
   heroTitleAr: string;
@@ -62,6 +64,7 @@ export const DEFAULT_TAROT: TarotSettings = {
   readerTitleAr: "العرّافة الكبرى",
   readerTitleEn: "Grand Oracle",
   heroPath: null,
+  readingBgPath: null,
   heroKickerAr: "غرفة القراءة // مفتوحة الآن",
   heroKickerEn: "Mystic sanctuary // live",
   heroTitleAr: "غرفة قراءة التاروت",
@@ -104,6 +107,7 @@ export function cleanTarotSettings(raw: unknown, fallbackPrice3?: number): Tarot
     readerTitleAr: txt(o.readerTitleAr, 40, d.readerTitleAr),
     readerTitleEn: txt(o.readerTitleEn, 40, d.readerTitleEn),
     heroPath: cleanPath(o.heroPath),
+    readingBgPath: cleanPath(o.readingBgPath),
     heroKickerAr: txt(o.heroKickerAr, 50, d.heroKickerAr),
     heroKickerEn: txt(o.heroKickerEn, 50, d.heroKickerEn),
     heroTitleAr: txt(o.heroTitleAr, 60, d.heroTitleAr),

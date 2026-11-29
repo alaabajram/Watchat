@@ -50,6 +50,7 @@ export default async function TarotPage({ searchParams }: { searchParams: Promis
             streak: today.streak,
             spreadArt: cfg.spreadArt,
             chamber: { media: cfg.hero, isVideo: cfg.heroIsVideo },
+            readingBg: cfg.readingBg ? { media: cfg.readingBg, isVideo: cfg.readingBgIsVideo } : { media: cfg.hero, isVideo: cfg.heroIsVideo },
           }}
         />
       </main>
