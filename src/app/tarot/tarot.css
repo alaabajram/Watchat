@@ -502,3 +502,21 @@
 .trv-log { padding-bottom: 84px; }
 .trv-tap small { font-size: 11.5px; color: #c9a7ff; font-weight: 700; }
 .trv-skip:disabled { opacity: 0.35; cursor: default; }
+
+/* Spread cards with a picture: the picture fills the whole card behind the text. */
+.tr-sp-hasart { min-height: 240px; align-content: end; isolation: isolate; background: #0d0718; }
+.tr-sp-hasart > *:not(.tr-sp-bg) { position: relative; z-index: 1; }
+.tr-sp-hasart > .tr-ribbon { position: absolute; z-index: 2; }
+.tr-sp-bg { position: absolute; inset: 0; z-index: 0; border-radius: inherit; overflow: hidden; }
+.tr-sp-bg img { width: 100%; height: 100%; object-fit: cover; display: block; transform: scale(1.04); transition: transform 0.6s ease; animation: trSpDrift 18s ease-in-out infinite alternate; }
+.tr-sp-bg::after { content: ""; position: absolute; inset: 0;
+  background:
+    linear-gradient(to top, rgba(10, 5, 22, 0.97) 0%, rgba(10, 5, 22, 0.82) 38%, rgba(10, 5, 22, 0.25) 72%, rgba(10, 5, 22, 0.05) 100%),
+    linear-gradient(160deg, color-mix(in srgb, var(--tone) 16%, transparent), transparent 55%); }
+.tr-sp-hasart h3 { text-shadow: 0 2px 12px rgba(0, 0, 0, 0.85); }
+.tr-sp-hasart p { color: #ece6f7; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9); }
+.tr-sp-hasart .tr-sp-price { background: rgba(10, 5, 22, 0.6); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.tr-sp-hasart .tr-sp-foot { border-top-color: rgba(255, 255, 255, 0.12); }
+.tr-sp-hasart .tr-sp-meta { color: #d6cbe8; }
+@keyframes trSpDrift { from { transform: scale(1.04) translate(0, 0); } to { transform: scale(1.1) translate(-1.5%, -2%); } }
+@media (prefers-reduced-motion: reduce) { .tr-sp-bg img { animation: none; } }

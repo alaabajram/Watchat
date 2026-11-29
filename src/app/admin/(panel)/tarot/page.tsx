@@ -153,10 +153,10 @@ export default async function AdminTarot({ searchParams }: { searchParams: Promi
         </div>
 
         <h3 style={{ margin: "8px 0 0" }}>Spread pictures</h3>
-        <p className="muted" style={{ margin: 0, fontSize: 13 }}>Optional square picture for each reading type on the reading room&apos;s cards (an emoji tile shows otherwise).</p>
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>Fills the whole card of each reading type in the reading room, behind its title, text and button (keep the main subject in the top half; the bottom is darkened for the text). Wide, about 16:9. Without a picture the card shows an emoji tile.</p>
         <div className="row" style={{ gap: 12, flexWrap: "wrap" }}>
           {SPREAD_KEYS.map((k) => (
-            <ImageField key={k} name={`art_${k}`} label={spreadDef(k)?.en ?? k} path={s.spreadArt[k] ?? null} url={cfg.spreadArt[k] ?? null} ratio="1 / 1" />
+            <ImageField key={k} name={`art_${k}`} label={spreadDef(k)?.en ?? k} path={s.spreadArt[k] ?? null} url={cfg.spreadArt[k] ?? null} ratio="16 / 9" />
           ))}
         </div>
 
