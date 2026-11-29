@@ -18,6 +18,7 @@ import { activeToday, ensureStarter, homeContent, liveRooms, livePeople, playIma
 import { AI_LABEL } from "@/lib/people/persona";
 import { liveShowCard, withShow } from "@/lib/hotseat/store";
 import { getSessionViewer } from "@/lib/session";
+import { tarotConfig, tarotDeck } from "@/lib/tarot/store";
 import { currentTenantId } from "@/lib/supabase";
 import { getBalance } from "@/lib/wallet";
 import { dirFor } from "@/lib/web-copy";
@@ -109,13 +110,15 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
   const ar = locale === "ar";
   const u = UI[locale];
   const T = (x: L) => (ar ? x.ar || x.en : x.en || x.ar);
-  const [balance, today, roomList, people, content, online] = await Promise.all([
+  const [balance, today, roomList, people, content, online, deck, tarot] = await Promise.all([
     getBalance(viewer.id),
     todayFor(tenantId, viewer.id),
     liveRooms(tenantId, viewer.id),
     livePeople(tenantId),
     homeContent(tenantId),
     activeToday(tenantId),
+    tarotDeck(tenantId),
+    tarotConfig(tenantId),
   ]);
   const show = await liveShowCard(tenantId, viewer?.id ?? null);
   // The hot seat card shows the live episode itself: its banner, title, players and whether you finished it.
@@ -127,7 +130,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
   const { hero, tiles, wide } = homeLayout(rooms);
   const R = (r: RoomCard, a: string, e: string) => (ar ? a || e : e || a);
   const roomText = (r: RoomCard) => (r.round ? R(r, r.round.promptAr, r.round.promptEn) : R(r, r.blurbAr, r.blurbEn));
-  const cardImg = playImage(content.day.cardImage);
+  // Card of the day: once drawn, the deck's own picture of today's card (turned when reversed); before that, the
+  // deck's card back (face down), else the picture set in Admin → Home page.
+  const dayFace = today.card.drawn ? (deck.get(`major-${String(today.card.card).padStart(2, "0")}`)?.image ?? null) : null;
+  const dayBack = today.card.drawn ? null : tarot.back;
+  const cardImg = dayFace ?? dayBack ?? playImage(content.day.cardImage);
   const signImg = playImage(content.day.horoscopeImage);
 
   return (
@@ -206,7 +213,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ l
           </div>
           <div className="hm-grid">
             <Link href="/today" className="hm-card hm-card-red hm-tile" style={{ ["--hm-accent" as string]: "#f5c242" }}>
-              <Art src={cardImg} emoji={today.card.drawn ? card.emoji : "🔮"} accent="#f5c242">
+              <Art src={cardImg} emoji={today.card.drawn ? card.emoji : "🔮"} accent="#f5c242" className={dayFace || dayBack ? `hm-img-tarot${dayFace && today.card.reversed ? " hm-img-rev" : ""}` : ""}>
                 <span className="hm-badge hm-badge-dark">{today.card.drawn ? (ar ? card.wordAr : card.wordEn) : "?"}</span>
               </Art>
               <div className="hm-tile-body">
