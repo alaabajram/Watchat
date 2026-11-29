@@ -160,6 +160,10 @@ export default async function AdminTarot({ searchParams }: { searchParams: Promi
           ))}
         </div>
 
+        <h3 style={{ margin: "8px 0 0" }}>Reading background</h3>
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>Fills the whole screen behind the reading: the chosen cards glow in the middle and the reader&apos;s words pop up as chat bubbles (tap for the next). Upload an animated GIF / WebP or a short MP4 / WebM loop, tall (9:16), with the reader in the top half and the table below. Leave empty to use the Today hero.</p>
+        <ImageField name="readingBgPath" label="Reading background" hint="Tall, 9:16. Under 15 MB." path={s.readingBgPath} url={cfg.readingBg} ratio="9 / 16" kind="motion" />
+
         <h3 style={{ margin: "8px 0 0" }}>Today page hero</h3>
         <p className="muted" style={{ margin: 0, fontSize: 13 }}>The big reading-room card at the top of Today. Upload an animated GIF / WebP, or a short MP4 / WebM loop (plays muted, on repeat). Under 15 MB; an MP4 is usually 5–10× smaller than the same GIF.</p>
         <ImageField name="heroPath" label="Hero animation" hint="Wide, about 16:10." path={s.heroPath} url={cfg.hero} ratio="16 / 10" kind="motion" />

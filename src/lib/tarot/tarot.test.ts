@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CARD_IDS, CARDS, MEANING_FIELDS, cardOf, withOverrides } from "./cards";
 import { cardFromFileName, cutDeck, newDeck, patternsOf, pickCard, positionsFor, remainingSlots, SPREADS, suggestSpread, type Rng } from "./engine";
 import { baseReading, cleanReading, type DrawnCard } from "./reader";
+import { chunks, readingBeats } from "./beats";
 
 /** Small seeded generator so tests are repeatable. */
 function seeded(seed: number): Rng {
@@ -176,5 +177,31 @@ describe("the reader's answer", () => {
     expect(r.fallback).toBe(true);
     expect(r.cards.length).toBe(3);
     expect(r.closingQuestion).toBeTruthy();
+  });
+});
+
+describe("the reading as chat bubbles", () => {
+  it("splits long text at sentence ends and keeps short paragraphs whole", () => {
+    expect(chunks("One.\nTwo.")).toEqual(["One.", "Two."]);
+    const long = Array.from({ length: 12 }, (_, i) => `Sentence number ${i} is here.`).join(" ");
+    const parts = chunks(long, 100);
+    expect(parts.length).toBeGreaterThan(2);
+    expect(parts.every((p) => p.length <= 100)).toBe(true);
+    expect(parts.join(" ")).toBe(long);
+    expect(chunks("جملة أولى؟ جملة ثانية. ".repeat(20), 80).every((p) => p.length <= 80)).toBe(true);
+  });
+  it("tells the reading card by card, with the spotlight on the card being read", () => {
+    const positions = positionsFor("three");
+    const drawn: DrawnCard[] = positions.map((position, i) => ({ n: i + 1, position, card: cardOf(["major-06", "cups-02", "major-15"][i])!, reversed: i === 2 }));
+    const reading = baseReading(drawn, "love", [], "en");
+    const picks = drawn.map((d, i) => ({ pos: d.position.key, slot: i, r: d.reversed, card: { ...d.card, image: null } }));
+    const beats = readingBeats({ reading, positions, picks, patterns: [] } as never, "en");
+    expect(beats[0].kind).toBe("note");
+    const cardBeats = beats.filter((b) => b.kind === "card");
+    expect(cardBeats.map((b) => b.card)).toEqual([0, 1, 2]);
+    expect(cardBeats[2].title).toContain("Reversed");
+    expect(beats.at(-1)!.kind).toBe("closing");
+    expect(new Set(beats.map((b) => b.key)).size).toBe(beats.length);
+    expect(readingBeats({ reading: null, positions, picks, patterns: [] } as never, "en")).toEqual([]);
   });
 });
