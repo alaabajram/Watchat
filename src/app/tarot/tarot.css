@@ -497,3 +497,8 @@
 .trv-big .tr-card { pointer-events: none; }
 .trv-mini { cursor: pointer; }
 .trv-stage { justify-content: flex-end; padding-bottom: 6px; box-sizing: border-box; }
+/* One bubble at a time, sitting just above the tap bar. */
+.trv-log > :first-child { margin-top: auto; }
+.trv-log { padding-bottom: 84px; }
+.trv-tap small { font-size: 11.5px; color: #c9a7ff; font-weight: 700; }
+.trv-skip:disabled { opacity: 0.35; cursor: default; }

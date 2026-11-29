@@ -142,7 +142,8 @@ const T = {
     balanceLine: (n: number) => `رصيدك: ${n} PING`,
     topUp: "شحن المحفظة",
     tapNext: "اضغط للمتابعة",
-    skip: "اعرض الكل",
+    skip: "إلى الخلاصة",
+    prev: "السابق",
     replay: "أعد القراءة",
   },
   en: {
@@ -241,7 +242,8 @@ const T = {
     balanceLine: (n: number) => `Your balance: ${n} PING`,
     topUp: "Top up",
     tapNext: "Tap for next",
-    skip: "Show all",
+    skip: "To the end",
+    prev: "Previous",
     replay: "Replay",
   },
 };
@@ -398,7 +400,7 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
   const [cutting, setCutting] = useState(false);
   const [open, setOpen] = useState<Set<string>>(() => new Set(initial?.reading || (initial?.complete && initial.revealed) ? initial.positions.map((p) => p.key) : []));
   // The reading as chat bubbles: `step` bubbles are on screen, one more per tap.
-  const [rawStep, setStep] = useState(initial?.reading ? 9999 : 0);
+  const [rawStep, setStep] = useState(0);
   const [typing, setTyping] = useState(false);
   const [pin, setPin] = useState<string | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
@@ -471,7 +473,7 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
     setBusy(false);
     if (v) {
       setOpen(new Set(v.reading ? v.positions.map((p) => p.key) : []));
-      setStep(v.reading ? 9999 : 0);
+      setStep(0);
       setPin(null);
       setClarShown(v.clarifiers.length);
       setQuestion(v.question);
@@ -943,24 +945,25 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
           </div>
 
           <div className="trv-log" ref={logRef}>
-            {view.question ? (
+            {view.question && step <= 1 ? (
               <div className="trv-msg trv-you">
                 <p>{view.question}</p>
               </div>
             ) : null}
-            {beats.slice(0, step).map((b, i) => (
-              <div key={b.key} className={`trv-msg trv-reader trv-k-${b.kind}${i === step - 1 && step < beats.length + 1 ? " trv-new" : ""}`}>
-                {i === 0 || beats[i - 1].kind === "card" || b.kind === "card" ? (
-                  <span className="trv-who">
-                    {config.readerImage ? <img src={config.readerImage} alt="" /> : <i aria-hidden="true">☾</i>}
-                    {config.readerName}
-                  </span>
-                ) : null}
-                {b.sub ? <small className="trv-sub">{b.sub}</small> : null}
-                {b.title ? <b className="trv-title">{b.title}</b> : null}
-                <p>{b.text}</p>
-              </div>
-            ))}
+            {/* One bubble at a time: each tap replaces it with the next. */}
+            {step > 0 && !typing
+              ? [beats[step - 1]].map((b) => (
+                  <div key={b.key} className={`trv-msg trv-reader trv-k-${b.kind}${done ? "" : " trv-new"}`}>
+                    <span className="trv-who">
+                      {config.readerImage ? <img src={config.readerImage} alt="" /> : <i aria-hidden="true">☾</i>}
+                      {config.readerName}
+                    </span>
+                    {b.sub ? <small className="trv-sub">{b.sub}</small> : null}
+                    {b.title ? <b className="trv-title">{b.title}</b> : null}
+                    <p>{b.text}</p>
+                  </div>
+                ))
+              : null}
             {waiting ? (
               <div className="trv-msg trv-reader trv-typing" aria-label={u.studying}>
                 <span />
@@ -1088,10 +1091,13 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
 
           {!done && step > 0 && step < beats.length ? (
             <div className="trv-tapbar">
+              <button type="button" className="trv-skip" onClick={() => step > 1 && setStep(step - 1)} disabled={step <= 1 || typing} aria-label={u.prev}>
+                {locale === "ar" ? "›" : "‹"}
+              </button>
               <span className="trv-tap">
-                {u.tapNext} <i aria-hidden="true">⌄</i>
+                {u.tapNext} <small dir="ltr">{step}/{beats.length}</small> <i aria-hidden="true">⌄</i>
               </span>
-              <button type="button" className="trv-skip" onClick={() => setStep(beats.length)}>
+              <button type="button" className="trv-skip" onClick={() => setStep(beats.length)} disabled={typing}>
                 {u.skip} ⏭
               </button>
             </div>
