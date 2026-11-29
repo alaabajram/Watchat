@@ -3,6 +3,7 @@ import { CARD_IDS, CARDS, MEANING_FIELDS, cardOf, withOverrides } from "./cards"
 import { cardFromFileName, cutDeck, newDeck, patternsOf, pickCard, positionsFor, remainingSlots, SPREADS, suggestSpread, type Rng } from "./engine";
 import { baseReading, cleanReading, type DrawnCard } from "./reader";
 import { chunks, readingBeats } from "./beats";
+import { cleanTarotSettings, dayNumber, trackOfDay } from "./settings";
 
 /** Small seeded generator so tests are repeatable. */
 function seeded(seed: number): Rng {
@@ -203,5 +204,30 @@ describe("the reading as chat bubbles", () => {
     expect(beats.at(-1)!.kind).toBe("closing");
     expect(new Set(beats.map((b) => b.key)).size).toBe(beats.length);
     expect(readingBeats({ reading: null, positions, picks, patterns: [] } as never, "en")).toEqual([]);
+  });
+});
+
+describe("ritual music", () => {
+  it("plays every track once per round, shuffled, never the same two days running", () => {
+    for (const n of [2, 3, 5, 12]) {
+      let prev: number | null = null;
+      for (let day = 20_000; day < 20_000 + n * 12; day++) {
+        const t = trackOfDay(n, day)!;
+        expect(t).toBeGreaterThanOrEqual(0);
+        expect(t).toBeLessThan(n);
+        expect(t).not.toBe(prev);
+        prev = t;
+      }
+      const start = Math.ceil(20_000 / n) * n;
+      const round = Array.from({ length: n }, (_, i) => trackOfDay(n, start + i));
+      expect(new Set(round).size).toBe(n);
+    }
+    expect(trackOfDay(0, 1)).toBeNull();
+    expect(trackOfDay(1, 99)).toBe(0);
+    expect(dayNumber("1970-01-02")).toBe(1);
+  });
+  it("keeps only stored audio files", () => {
+    const s = cleanTarotSettings({ ritualTracks: [{ path: "r2:play/t/a.mp3", name: "Oud" }, { path: "https://evil.example/x.mp3" }, { path: "r2:play/t/b.png" }, "nope"] }, 20);
+    expect(s.ritualTracks).toEqual([{ path: "r2:play/t/a.mp3", name: "Oud" }]);
   });
 });

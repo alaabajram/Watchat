@@ -34,6 +34,13 @@ export async function saveTarotSettingsAction(fd: FormData) {
     readerTitleEn: str(fd, "readerTitleEn", 40),
     heroPath: str(fd, "heroPath", 300),
     readingBgPath: str(fd, "readingBgPath", 300),
+    ritualTracks: (() => {
+      try {
+        return JSON.parse(str(fd, "ritualTracks", 20_000) || "[]");
+      } catch {
+        return [];
+      }
+    })(),
     heroKickerAr: str(fd, "heroKickerAr", 50),
     heroKickerEn: str(fd, "heroKickerEn", 50),
     heroTitleAr: str(fd, "heroTitleAr", 60),
