@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Flash } from "@/components/admin/Flash";
 import { ImageField } from "@/components/admin/ImageField";
 import { TarotDeckUpload } from "@/components/admin/TarotDeckUpload";
+import { RitualTracks } from "@/components/admin/RitualTracks";
 import { requireAdmin } from "@/lib/admin/auth";
 import { db } from "@/lib/supabase";
 import { CARDS, SUIT_NAMES } from "@/lib/tarot/cards";
@@ -159,6 +160,10 @@ export default async function AdminTarot({ searchParams }: { searchParams: Promi
             <ImageField key={k} name={`art_${k}`} label={spreadDef(k)?.en ?? k} path={s.spreadArt[k] ?? null} url={cfg.spreadArt[k] ?? null} ratio="16 / 9" />
           ))}
         </div>
+
+        <h3 style={{ margin: "8px 0 0" }}>Meditation ritual music</h3>
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>The 30-second breathing ritual before a reading (the &quot;Quiet meditation&quot; card in the reading room) plays one of these each day. Every track plays once per round in a shuffled order, never the same two days running. Calm, slow pieces work best (oud, rain, singing bowls); MP3 up to 20 MB each, up to 30 tracks.</p>
+        <RitualTracks initial={cfg.ritualTracks} />
 
         <h3 style={{ margin: "8px 0 0" }}>Reading background</h3>
         <p className="muted" style={{ margin: 0, fontSize: 13 }}>Fills the whole screen behind the reading: the chosen cards glow in the middle and the reader&apos;s words pop up as chat bubbles (tap for the next). Upload an animated GIF / WebP or a short MP4 / WebM loop, tall (9:16), with the reader in the top half and the table below. Leave empty to use the Today hero.</p>

@@ -42,6 +42,8 @@ export type TarotSettings = {
   deckNameEn: string;
   /** Optional picture per spread for the reading room's spread cards (stored paths); emoji tiles otherwise. */
   spreadArt: Partial<Record<string, string>>;
+  /** Music for the pre-reading ritual: one track plays each day, in a shuffled order (`trackOfDay`). */
+  ritualTracks: { path: string; name: string }[];
 };
 
 export const READER_MODELS = ["claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"] as const;
@@ -76,6 +78,7 @@ export const DEFAULT_TAROT: TarotSettings = {
   deckNameAr: "الأركانا السماوية",
   deckNameEn: "Celestial Arcana",
   spreadArt: {},
+  ritualTracks: [],
 };
 
 export const SPREAD_KEYS = ["daily", "three", "love", "career", "decision", "celtic", "custom"] as const;
@@ -118,6 +121,14 @@ export function cleanTarotSettings(raw: unknown, fallbackPrice3?: number): Tarot
     heroCtaEn: txt(o.heroCtaEn, 30, d.heroCtaEn),
     deckNameAr: txt(o.deckNameAr, 40, d.deckNameAr),
     deckNameEn: txt(o.deckNameEn, 40, d.deckNameEn),
+    ritualTracks: (Array.isArray(o.ritualTracks) ? o.ritualTracks : [])
+      .map((t) => {
+        const x = (t && typeof t === "object" ? t : {}) as Record<string, unknown>;
+        const path = cleanPath(x.path);
+        return path && /\.(mp3|m4a|wav)$/i.test(path) ? { path, name: txt(x.name, 80, "") } : null;
+      })
+      .filter((t): t is { path: string; name: string } => Boolean(t))
+      .slice(0, MAX_RITUAL_TRACKS),
     spreadArt: Object.fromEntries(
       SPREAD_KEYS.map((k) => [k, cleanPath(((o.spreadArt && typeof o.spreadArt === "object" ? o.spreadArt : {}) as Record<string, unknown>)[k])]).filter((x): x is [string, string] => Boolean(x[1])),
     ),
@@ -128,4 +139,49 @@ export function cleanTarotSettings(raw: unknown, fallbackPrice3?: number): Tarot
 export function priceFor(s: TarotSettings, spread: string, size: number, dailyUsed: boolean): number {
   if (spread === "daily") return dailyUsed ? s.price1 : 0;
   return size >= 10 ? s.price10 : size >= 5 ? s.price5 : size >= 3 ? s.price3 : s.price1;
+}
+
+export const MAX_RITUAL_TRACKS = 30;
+
+/** Days since 1970-01-01 for a "YYYY-MM-DD" day (Gulf day strings). */
+export function dayNumber(day: string): number {
+  return Math.floor(Date.parse(`${day}T00:00:00Z`) / 86_400_000);
+}
+
+/** Small seeded generator (mulberry32) so every viewer gets the same order. */
+function seeded(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function cycleOrder(count: number, cycle: number): number[] {
+  const rng = seeded(cycle * 7919 + count);
+  const order = Array.from({ length: count }, (_, i) => i);
+  for (let i = count - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return order;
+}
+
+/**
+ * Which ritual track plays on a given day: every track once per round, in a new shuffled order each round, and
+ * never the same track two days running (also across rounds). Null when there are no tracks.
+ */
+export function trackOfDay(count: number, day: number): number | null {
+  if (count <= 0) return null;
+  if (count === 1) return 0;
+  if (count === 2) return ((day % 2) + 2) % 2;
+  const cycle = Math.floor(day / count);
+  const order = cycleOrder(count, cycle);
+  // The first day of a round must not repeat the last day of the round before.
+  const prevLast = cycleOrder(count, cycle - 1)[count - 1];
+  if (order[0] === prevLast) [order[0], order[1]] = [order[1], order[0]];
+  return order[((day % count) + count) % count];
 }

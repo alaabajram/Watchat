@@ -12,6 +12,7 @@ import { SPREADS, type Position, type SpreadId } from "@/lib/tarot/engine";
 import type { ChatMsg, PublicCard, TarotView, ViewPick } from "@/lib/tarot/store";
 import { postJson } from "../play/post";
 import { readingBeats } from "@/lib/tarot/beats";
+import { Ritual, startRitualMusic } from "./Ritual";
 import { ambient, cue, isMuted, setMuted, unlockSound } from "./sound";
 
 export type RoomConfig = {
@@ -30,6 +31,8 @@ export type RoomConfig = {
   chamber: { media: string | null; isVideo: boolean };
   /** Full-screen background of the reading stage. */
   readingBg?: { media: string | null; isVideo: boolean };
+  /** Today's ritual music (one track a day, shuffled) and its name. */
+  ritual?: { track: string | null; name: string | null };
 };
 
 /** How each reading type is presented in the room: ribbon, call to action, depth line and colour. */
@@ -136,9 +139,9 @@ const T = {
     paths: (n: number) => `${n} مسارات كشف`,
     cardsN: (n: number) => (n === 1 ? "ورقة 1" : `${n} أوراق`),
     chamberTitle: "المحراب",
-    chamberText: "جو المحراب مشحون بالسكينة والطاقة الأثيرية",
-    meditate: "تأمل هادئ",
-    meditating: "إيقاف التأمل",
+    chamberText: "تنفّس، واستحضر سؤالك، ثم اسحب ورقة اليوم",
+    meditate: "تأمّل ٣٠ ثانية",
+    meditating: "قبل قراءتك",
     balanceLine: (n: number) => `رصيدك: ${n} PING`,
     topUp: "شحن المحفظة",
     tapNext: "اضغط للمتابعة",
@@ -236,9 +239,9 @@ const T = {
     paths: (n: number) => `${n} paths`,
     cardsN: (n: number) => (n === 1 ? "1 card" : `${n} cards`),
     chamberTitle: "The Arcane Chamber",
-    chamberText: "The chamber is charged with stillness and ethereal energy",
-    meditate: "Quiet meditation",
-    meditating: "Stop meditation",
+    chamberText: "Breathe, hold your question in mind, then draw today's card",
+    meditate: "30-second ritual",
+    meditating: "before your reading",
     balanceLine: (n: number) => `Your balance: ${n} PING`,
     topUp: "Top up",
     tapNext: "Tap for next",
@@ -410,7 +413,20 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
   const [title, setTitle] = useState(initial?.title ?? "");
   const [titleSaved, setTitleSaved] = useState(false);
   const [muted, setMutedState] = useState(false);
-  const [meditating, setMeditating] = useState(false);
+  // The 30-second breathing ritual (0 = closed; a new number restarts it).
+  const [ritual, setRitual] = useState(0);
+  const stopMusic = useRef<() => void>(() => undefined);
+  const openRitual = () => {
+    unlockSound();
+    stopMusic.current();
+    stopMusic.current = startRitualMusic(config.ritual?.track ?? null);
+    setRitual((n) => n + 1);
+  };
+  const closeRitual = () => {
+    stopMusic.current();
+    stopMusic.current = () => undefined;
+    setRitual(0);
+  };
   // What just changed (a placed card, a new clarification card, a new reply): scrolled into view and highlighted.
   const [fresh, setFresh] = useState<string | null>(null);
   const [clarShown, setClarShown] = useState<number>(initial?.clarifiers.length ?? 0);
@@ -420,7 +436,7 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
     setTimeout(() => document.getElementById(target)?.scrollIntoView({ behavior: "smooth", block }), 80);
     setTimeout(() => setFresh((f) => (f === key ? null : f)), 2600);
   };
-  useEffect(() => () => void ambient(false), []);
+  useEffect(() => () => (ambient(false), stopMusic.current()), []);
   const reqRead = useRef<string | null>(null);
 
   useEffect(() => setMutedState(isMuted()), []);
@@ -462,8 +478,7 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
   // Opening a reading is free: the server shuffles a full deck for it; the Ping is charged when the viewer reveals.
   const chooseSpread = async (sp: SpreadId) => {
     unlockSound();
-    ambient(false);
-    setMeditating(false);
+    if (ritual) closeRitual();
     setSpread(sp);
     setNeed(null);
     setBusy(true);
@@ -651,8 +666,7 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
     if (r.ok) setTitleSaved(true);
   };
   const reset = () => {
-    ambient(false);
-    setMeditating(false);
+    if (ritual) closeRitual();
     setStage("welcome");
     setView(null);
     setClarShown(0);
@@ -796,8 +810,12 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
                 <small>{u.chamberTitle.toUpperCase()}</small>
                 <b>{u.chamberText}</b>
               </span>
-              <button type="button" className={`tr-meditate${meditating ? " on" : ""}`} onClick={() => setMeditating(ambient(!meditating))}>
-                ✦ {meditating ? u.meditating : u.meditate}
+              <button type="button" className="tr-meditate" onClick={openRitual}>
+                <i className="tr-meditate-dot" aria-hidden="true" />
+                <span>
+                  {u.meditate}
+                  <small>{u.meditating}</small>
+                </span>
               </button>
             </div>
           </div>
@@ -925,6 +943,23 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
           </button>
           <p className="tr-footnote tr-mono">WATCHAT TAROT ENGINE · 🔒 {u.serverLocked}</p>
         </section>
+      ) : null}
+
+      {ritual ? (
+        <Ritual
+          key={ritual}
+          lang={locale}
+          media={config.chamber.media}
+          isVideo={config.chamber.isVideo}
+          trackName={config.ritual?.name || null}
+          dailyDone={Boolean(config.dailyDone)}
+          onClose={closeRitual}
+          onAgain={() => setRitual((n) => n + 1)}
+          onDraw={() => {
+            closeRitual();
+            void chooseSpread(config.dailyDone ? "three" : "daily");
+          }}
+        />
       ) : null}
 
       {stage === "reading" && view ? (

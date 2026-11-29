@@ -15,7 +15,8 @@ import { getBalance } from "../wallet";
 import { cardOf, withOverrides, type MeaningField, type TarotCard } from "./cards";
 import { categoryFor, CLARIFY_POSITION, cutDeck, isSpreadId, newDeck, patternsOf, pickCard, positionsFor, remainingSlots, spreadDef, suggestSpread, type Category, type DeckCard, type Lang, type Pattern, type Pick, type Position, type SpreadId } from "./engine";
 import { baseReading, CLARIFY_TOOL, cleanReading, FOLLOWUP_TOOL, INTAKE_TOOL, readerSystem, readingInput, readingMemory, READING_TOOL, type CardReading, type DrawnCard, type Interpretation } from "./reader";
-import { cleanTarotSettings, priceFor, type TarotSettings } from "./settings";
+import { cleanTarotSettings, dayNumber, priceFor, trackOfDay, type TarotSettings } from "./settings";
+import { gulfDay } from "@/lib/economy/pricing";
 
 /** Secure random number in [0, 1) for shuffles and orientations. */
 const secureRng = () => randomInt(0, 2 ** 32) / 2 ** 32;
@@ -24,7 +25,7 @@ const secureRng = () => randomInt(0, 2 ** 32) / 2 ** 32;
 // Settings and the team's deck
 // ---------------------------------------------------------------------------
 
-export type TarotConfig = { settings: TarotSettings; back: string | null; backPath: string | null; reader: string | null; readerPath: string | null; hero: string | null; heroIsVideo: boolean; readingBg: string | null; readingBgIsVideo: boolean; spreadArt: Record<string, string> };
+export type TarotConfig = { settings: TarotSettings; back: string | null; backPath: string | null; reader: string | null; readerPath: string | null; hero: string | null; heroIsVideo: boolean; readingBg: string | null; readingBgIsVideo: boolean; ritualTrack: { url: string; name: string } | null; ritualTracks: { path: string; name: string; url: string | null }[]; spreadArt: Record<string, string> };
 
 export async function tarotConfig(tenantId: string): Promise<TarotConfig> {
   const [{ data }, play] = await Promise.all([db().from("tarot_settings").select("*").eq("tenant_id", tenantId).maybeSingle(), playSettings(tenantId)]);
@@ -34,6 +35,13 @@ export async function tarotConfig(tenantId: string): Promise<TarotConfig> {
     hero: playImage(settings.heroPath),
     heroIsVideo: /\.(mp4|webm)$/i.test(settings.heroPath ?? ""),
     readingBg: playImage(settings.readingBgPath),
+    ritualTrack: (() => {
+      const i = trackOfDay(settings.ritualTracks.length, dayNumber(gulfDay(Date.now())));
+      const t = i == null ? null : settings.ritualTracks[i];
+      const url = t ? playImage(t.path) : null;
+      return t && url ? { url, name: t.name } : null;
+    })(),
+    ritualTracks: settings.ritualTracks.map((t) => ({ ...t, url: playImage(t.path) })),
     readingBgIsVideo: /\.(mp4|webm)$/i.test(settings.readingBgPath ?? ""),
     spreadArt: Object.fromEntries(Object.entries(settings.spreadArt).flatMap(([k, p]) => {
       const url = playImage(p);
