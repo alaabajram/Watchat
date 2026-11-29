@@ -753,7 +753,12 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
               const tag = isDaily ? (config.dailyDone ? (locale === "ar" ? "قرأتها اليوم" : "Seen today") : `${look.tagEn.toUpperCase()} • ${look.tagAr}`) : `${look.tagEn.toUpperCase()} • ${look.tagAr}`;
               const cards = s.id === "custom" ? null : sizeOf(s.id);
               return (
-                <article key={s.id} className={`tr-sp tr-tone-${look.tone}`}>
+                <article key={s.id} className={`tr-sp tr-tone-${look.tone}${art ? " tr-sp-hasart" : ""}`}>
+                  {art ? (
+                    <span className="tr-sp-bg" aria-hidden="true">
+                      <img src={art} alt="" />
+                    </span>
+                  ) : null}
                   <span className="tr-ribbon">{tag}</span>
                   <div className="tr-sp-top">
                     <div style={{ flex: 1, minWidth: 0 }}>
@@ -763,7 +768,11 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
                       </div>
                       <p>{L({ ar: s.blurbAr, en: s.blurbEn })}</p>
                     </div>
-                    <span className="tr-sp-art">{art ? <img src={art} alt="" /> : <span aria-hidden="true">{s.emoji}</span>}</span>
+                    {art ? null : (
+                      <span className="tr-sp-art">
+                        <span aria-hidden="true">{s.emoji}</span>
+                      </span>
+                    )}
                   </div>
                   <div className="tr-sp-foot">
                     <span className="tr-sp-meta">
