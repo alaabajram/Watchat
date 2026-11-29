@@ -750,6 +750,20 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
             </div>
           </div>
 
+          <button type="button" className="tr-ritual-row" onClick={openRitual}>
+            {config.chamber.media ? config.chamber.isVideo ? <video src={config.chamber.media} autoPlay muted loop playsInline aria-hidden="true" /> : <img src={config.chamber.media} alt="" /> : null}
+            <span className="tr-ritual-orb" aria-hidden="true" />
+            <span className="tr-ritual-txt">
+              <b>
+                {u.meditate} <small>· {u.meditating}</small>
+              </b>
+              <span>{u.chamberText}</span>
+            </span>
+            <span className="tr-ritual-go" aria-hidden="true">
+              {locale === "ar" ? "◂" : "▸"}
+            </span>
+          </button>
+
           <div className="tr-sec">
             <h2>
               <span className="tr-sec-bar" aria-hidden="true" />
@@ -800,24 +814,6 @@ export function TarotRoom({ locale, config, initial, balance: startBalance }: { 
                 </article>
               );
             })}
-          </div>
-
-          <div className="tr-chamber">
-            {config.chamber.media ? config.chamber.isVideo ? <video src={config.chamber.media} autoPlay muted loop playsInline aria-hidden="true" /> : <img src={config.chamber.media} alt="" /> : <span className="tr-chamber-art" aria-hidden="true" />}
-            <span className="tr-chamber-shade" />
-            <div className="tr-chamber-body">
-              <span>
-                <small>{u.chamberTitle.toUpperCase()}</small>
-                <b>{u.chamberText}</b>
-              </span>
-              <button type="button" className="tr-meditate" onClick={openRitual}>
-                <i className="tr-meditate-dot" aria-hidden="true" />
-                <span>
-                  {u.meditate}
-                  <small>{u.meditating}</small>
-                </span>
-              </button>
-            </div>
           </div>
 
           <div className="tr-wallet-line">
