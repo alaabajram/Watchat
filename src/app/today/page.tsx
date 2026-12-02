@@ -40,7 +40,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       <main className="pl-page td-page">
         <TarotHero locale={locale} settings={cfg.settings} hero={cfg.hero} heroIsVideo={cfg.heroIsVideo} reader={cfg.reader} readingsToday={readingsToday ?? 0} dailyFree={!myDaily?.length} />
 
-        <TodayPanel initial={today} locale={locale} cardImage={cardImage} />
+        <TodayPanel initial={today} locale={locale} cardImage={cardImage} backImage={cfg.back} />
 
         <StreakCard locale={locale} today={today} />
       </main>
