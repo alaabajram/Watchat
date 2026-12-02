@@ -63,7 +63,7 @@ const U = {
   },
 };
 
-export function TodayPanel({ initial, locale, cardImage }: { initial: Today; locale: "ar" | "en"; cardImage: string | null }) {
+export function TodayPanel({ initial, locale, cardImage, backImage = null }: { initial: Today; locale: "ar" | "en"; cardImage: string | null; backImage?: string | null }) {
   const t = playCopy(locale);
   const u = U[locale];
   const ar = locale === "ar";
@@ -101,7 +101,9 @@ export function TodayPanel({ initial, locale, cardImage }: { initial: Today; loc
 
         <button type="button" className={`td-tarot${today.card.drawn ? " td-open" : ""}${reversed ? " td-rev" : ""}`} onClick={() => !today.card.drawn && act({ action: "draw" })} aria-label={u.draw} disabled={today.card.drawn || busy}>
           <span className="td-tarot-inner">
-            <span className="td-face td-back" aria-hidden="true" />
+            <span className={`td-face td-back${backImage ? " td-back-img" : ""}`} aria-hidden="true">
+              {backImage ? <img src={backImage} alt="" /> : null}
+            </span>
             <span className="td-face td-front">
               <span className="td-front-art">
                 {cardImage ? (
